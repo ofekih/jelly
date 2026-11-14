@@ -186,6 +186,60 @@ test('a reload in the middle of the side-by-side picks resumes at the same place
   await expect(page.getByText(/^1 answered · /)).toBeVisible();
 });
 
+test('Back steps through the answers one at a time, then leaves the step', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openImportFromSettings(page);
+  await page.getByTestId('beli-file-input').setInputFiles({
+    name: 'beli_data_export.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(syntheticBeliZip({ restaurants: 40 })),
+  });
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const fine = page.getByRole('heading', { name: 'Where does “It was fine” start?' });
+  const disliked = page.getByRole('heading', { name: 'And where does “I didn’t like it” start?' });
+  await expect(fine).toBeVisible();
+  // Nothing to undo yet: no in-page Back
+  await expect(page.getByRole('button', { name: 'Back', exact: true }).filter({ hasText: 'Back' })).toHaveCount(0);
+  await page.getByRole('radio', { name: /^#30 / }).click();
+  await expect(disliked).toBeVisible();
+  // The in-page Back undoes the pick
+  await page.getByRole('button', { name: 'Back', exact: true }).filter({ hasText: 'Back' }).click();
+  await expect(fine).toBeVisible();
+  await page.getByRole('radio', { name: /^#30 / }).click();
+  await page.getByRole('button', { name: 'None I didn’t like' }).click();
+
+  // Rate #1, then go back to it: the slider starts on the rating given, not the estimate
+  const slider = page.getByRole('slider');
+  await slider.focus();
+  await page.keyboard.press('End');
+  await page.getByRole('button', { name: 'Save and next' }).click();
+  await expect(page.getByText('1 of 40 rated')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to the last one' }).click();
+  await expect(page.getByText('0 of 40 rated')).toBeVisible();
+  await expect(page.getByText(/^#1$/)).toBeVisible();
+  await expect(slider).toHaveAttribute('aria-valuetext', /Flawless/);
+
+  // A side-by-side pick can be taken back too
+  await page.getByRole('button', { name: 'Save and next' }).click();
+  await page.getByRole('button', { name: 'Done rating' }).click();
+  await expect(page.getByText(/^0 answered · /)).toBeVisible();
+  await page.getByRole('button', { name: 'Too close to call' }).click();
+  await expect(page.getByRole('heading', { name: 'Restaurants is ready' })).toBeVisible(); // that pick placed the last one
+  await page.getByRole('button', { name: 'Back', exact: true }).filter({ hasText: 'Back' }).click();
+  await expect(page.getByText(/^0 answered · /)).toBeVisible();
+
+  // The header's Back walks back the same way, and leaves the step once nothing is left
+  await page.getByRole('button', { name: 'Back', exact: true }).first().click(); // "Done rating"
+  await expect(page.getByText('1 of 40 rated')).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).first().click(); // #1's rating
+  await page.getByRole('button', { name: 'Back', exact: true }).first().click(); // "None I didn’t like"
+  await expect(disliked).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).first().click(); // #30
+  await expect(fine).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Found 47 rankings and 3 places to try' })).toBeVisible();
+});
+
 test('without the file yet: the request email is filled in, and Settings remembers the wait', async ({ page }) => {
   await openImportFromSettings(page);
   await page.getByRole('button', { name: 'I don’t have it yet – ask Beli' }).click();

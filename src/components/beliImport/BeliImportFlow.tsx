@@ -49,6 +49,14 @@ export interface BeliImportFlowProps {
   onAsked: () => void;
 }
 
+/** What Back restores: every list's answers and the list on screen */
+interface Snapshot {
+  scores: Partial<Record<SpotCategory, ListScoreState>>;
+  list: SpotCategory | null;
+}
+const HISTORY_LIMIT = 500;
+const pushed = (h: Snapshot[], snap: Snapshot) => [...h.slice(-(HISTORY_LIMIT - 1)), snap];
+
 const minutes = (lookups: number) => Math.max(1, Math.round((lookups * 0.6) / 4 / 60));
 
 export const BeliImportFlow: React.FC<BeliImportFlowProps> = (props) => {
@@ -73,6 +81,13 @@ export const BeliImportFlow: React.FC<BeliImportFlowProps> = (props) => {
   const [result, setResult] = useState<ImportPlan | null>(null);
   const [resumable, setResumable] = useState<SavedSession | null>(null);
   const [fitList, setFitList] = useState<SpotCategory | null>(null);
+  // Back within the scores and fit steps: every answer (and list switch) saves what came before it,
+  // so Back steps through them one at a time before leaving the step. In memory only: after a
+  // reload, Back leaves the step.
+  const [scoreHistory, setScoreHistory] = useState<Snapshot[]>([]);
+  const [fitHistory, setFitHistory] = useState<Snapshot[]>([]);
+  /** The answers Back just undid: the rating slider starts on the old rating, not the estimate */
+  const [undone, setUndone] = useState<Partial<Record<SpotCategory, ListScoreState>>>({});
   const abortRef = useRef<AbortController | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const keyboardInset = useKeyboardInset(step === 'search' || step === 'ask');
@@ -152,6 +167,9 @@ export const BeliImportFlow: React.FC<BeliImportFlowProps> = (props) => {
       setDecisions({});
       setMatches({});
       setProgress(null);
+      setScoreHistory([]);
+      setFitHistory([]);
+      setUndone({});
       setStep('summary');
       trackEvent('beli_import_file', { lists: cats.length, ranked: cats.reduce((n, c) => n + (parsed.lists[c]?.length ?? 0), 0), bookmarks: parsed.bookmarks.length });
     } catch (err) {
@@ -180,6 +198,9 @@ export const BeliImportFlow: React.FC<BeliImportFlowProps> = (props) => {
     setScores(resumable.scores);
     setDecisions(resumable.decisions);
     setActiveList(resumable.include[0] ?? null);
+    setScoreHistory([]);
+    setFitHistory([]);
+    setUndone({});
     // The fit step needs the lookups back first: resume on the place check (lookups come from the
     // cache), and Next there picks the saved merges back up
     const { step: saved } = resumable;
@@ -236,17 +257,60 @@ export const BeliImportFlow: React.FC<BeliImportFlowProps> = (props) => {
     }
   };
 
+  /** One answer in the scores step, undoable with Back */
+  const answerScore = (c: SpotCategory, next: ListScoreState) => {
+    setScoreHistory((h) => pushed(h, { scores, list: activeList }));
+    setUndone({});
+    setScores((cur) => ({ ...cur, [c]: next }));
+  };
+  const switchList = (c: SpotCategory) => {
+    if (c === activeList) return;
+    setScoreHistory((h) => pushed(h, { scores, list: activeList }));
+    setActiveList(c);
+  };
+  const backInScores = () => {
+    const last = scoreHistory[scoreHistory.length - 1];
+    if (!last) {
+      setStep('summary');
+      return;
+    }
+    setScoreHistory((h) => h.slice(0, -1));
+    setUndone(scores);
+    setScores(last.scores);
+    setActiveList(last.list);
+  };
+  const answerFit = (c: SpotCategory, next: ListScoreState) => {
+    setFitHistory((h) => pushed(h, { scores, list: fitList }));
+    setScores((cur) => ({ ...cur, [c]: next }));
+  };
+  const switchFit = (c: SpotCategory) => {
+    if (c === fitList) return;
+    setFitHistory((h) => pushed(h, { scores, list: fitList }));
+    setFitList(c);
+  };
+  const backInFit = () => {
+    const last = fitHistory[fitHistory.length - 1];
+    if (!last) {
+      setStep('review');
+      return;
+    }
+    setFitHistory((h) => h.slice(0, -1));
+    setScores(last.scores);
+    setFitList(last.list);
+  };
+
   const nextUnscored = include.find((c) => c !== activeList && scores[c]?.phase !== 'done');
   /** Every list as it stands: unrated spots stay unrated, merges in progress finish by estimate */
   const settleAll = () => {
     if (!exp) return;
+    setScoreHistory((h) => pushed(h, { scores, list: activeList }));
     setScores((s) =>
       Object.fromEntries(include.map((c) => [c, settleList(exp.lists[c] ?? [], s[c] ?? initialScoreState(exp.lists[c] ?? []))]))
     );
     setStep('review');
   };
   const finishList = () => {
-    if (nextUnscored) setActiveList(nextUnscored);
+    if (nextUnscored) switchList(nextUnscored);
     else settleAll();
   };
 
@@ -437,7 +501,7 @@ export const BeliImportFlow: React.FC<BeliImportFlowProps> = (props) => {
       <ImportShell
         title="Scores"
         step={3}
-        onBack={() => setStep('summary')}
+        onBack={backInScores}
         onClose={onClose}
         strip={strip}
         bodyRef={bodyRef}
@@ -455,10 +519,12 @@ export const BeliImportFlow: React.FC<BeliImportFlowProps> = (props) => {
         <BeliScoresStep
           categories={include}
           active={activeList}
-          onActive={setActiveList}
+          onActive={switchList}
           rowsFor={(c) => exp.lists[c] ?? []}
           states={scores}
-          onState={(c, s) => setScores((cur) => ({ ...cur, [c]: s }))}
+          onState={answerScore}
+          onBack={scoreHistory.length > 0 ? backInScores : undefined}
+          undone={undone}
           linear={linearRatingScale}
         />
       </ImportShell>
@@ -555,7 +621,7 @@ export const BeliImportFlow: React.FC<BeliImportFlowProps> = (props) => {
     };
     const open = (c: SpotCategory) => Boolean(scores[c]?.jellyMerge && nextMergeQuestion(scores[c]!.jellyMerge!));
     const nextFit = fitCategories.find((c) => c !== fitList && open(c));
-    const setMerge = (m: ListScoreState['jellyMerge']) => setScores((cur) => ({ ...cur, [fitList]: { ...s, jellyMerge: m } }));
+    const setMerge = (m: ListScoreState['jellyMerge']) => answerFit(fitList, { ...s, jellyMerge: m });
     const adds = preview;
     return (
       <>
@@ -563,17 +629,17 @@ export const BeliImportFlow: React.FC<BeliImportFlowProps> = (props) => {
           title="Fit into your lists"
           step={4}
           wide
-          onBack={() => setStep('review')}
+          onBack={backInFit}
           onClose={onClose}
           bodyRef={bodyRef}
           footer={
             <>
-              {nextFit && <SecondaryButton onClick={() => setFitList(nextFit)}>Next: {CATEGORY_LABEL[nextFit]}</SecondaryButton>}
+              {nextFit && <SecondaryButton onClick={() => switchFit(nextFit)}>Next: {CATEGORY_LABEL[nextFit]}</SecondaryButton>}
               <PrimaryButton onClick={openConfirm}>Add to jelly</PrimaryButton>
             </>
           }
         >
-          <ListTabs categories={fitCategories} active={fitList} onActive={setFitList} isDone={(c) => !open(c)} />
+          <ListTabs categories={fitCategories} active={fitList} onActive={switchFit} isDone={(c) => !open(c)} />
           {s.jellyMerge && nextMergeQuestion(s.jellyMerge) ? (
             <MergeQuestions
               merge={s.jellyMerge}
@@ -581,6 +647,7 @@ export const BeliImportFlow: React.FC<BeliImportFlowProps> = (props) => {
               intro={`You already rank places in ${CATEGORY_LABEL[fitList]}. Each pick puts a Beli place between yours. Places in both lists keep your jelly spot.`}
               onAnswer={setMerge}
               onStop={() => setMerge(finishMerge(s.jellyMerge!))}
+              onBack={fitHistory.length > 0 ? backInFit : undefined}
             />
           ) : (
             <div className="rounded-3xl bg-emerald-50 dark:bg-emerald-950/30 p-4">

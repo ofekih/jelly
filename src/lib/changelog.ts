@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '4.7.1',
+    date: '2026-11-14',
+    title: 'Back, one answer at a time',
+    highlights: [
+      'Beli import: Back now takes back your last answer (a rating, a side-by-side pick or where a pile starts) instead of leaving the step, and a re-asked spot keeps the rating you gave it',
+    ],
+  },
+  {
     version: '4.7.0',
     date: '2026-11-09',
     title: 'Bring your Beli rankings',

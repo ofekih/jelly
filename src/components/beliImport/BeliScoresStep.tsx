@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Undo2 } from 'lucide-react';
 import { CATEGORY_EMOJI, CATEGORY_LABEL, SpotCategory } from '../../types';
 import { answerMergeQuestion, finishMerge, mergeOrder, nextMergeQuestion, startBucketMerge } from '../../lib/beliImport/merge';
 import { estimateScores, listAccuracy, nextToRate } from '../../lib/beliImport/scores';
@@ -71,9 +71,13 @@ interface Props {
   states: Partial<Record<SpotCategory, ListScoreState>>;
   onState: (c: SpotCategory, s: ListScoreState) => void;
   linear: boolean;
+  /** Undoes the last answer (absent when there is nothing to undo in this step) */
+  onBack?: () => void;
+  /** The answers Back just undid, so a re-asked rating starts where it was */
+  undone: Partial<Record<SpotCategory, ListScoreState>>;
 }
 
-export const BeliScoresStep: React.FC<Props> = ({ categories, active, onActive, rowsFor, states, onState, linear }) => {
+export const BeliScoresStep: React.FC<Props> = ({ categories, active, onActive, rowsFor, states, onState, linear, onBack, undone }) => {
   const rows = rowsFor(active);
   const s = states[active] ?? initialScoreState(rows);
   const set = (next: ListScoreState) => onState(active, next);
@@ -97,6 +101,7 @@ export const BeliScoresStep: React.FC<Props> = ({ categories, active, onActive, 
           onPick={(i) => set({ ...s, bounds: { firstFine: i }, phase: 'disliked' })}
           onNone={() => set({ ...s, bounds: { firstFine: rows.length }, phase: 'disliked' })}
           onSkip={() => set({ ...s, bounds: {}, phase: 'rate' })}
+          onBack={onBack}
         />
       )}
 
@@ -111,10 +116,11 @@ export const BeliScoresStep: React.FC<Props> = ({ categories, active, onActive, 
           onNone={() => set({ ...s, bounds: { ...s.bounds, firstDisliked: rows.length }, phase: 'rate' })}
           onSkip={() => set({ ...s, bounds: { ...s.bounds, firstDisliked: rows.length }, phase: 'rate' })}
           skipLabel="Not sure"
+          onBack={onBack}
         />
       )}
 
-      {s.phase === 'rate' && <RateNext rows={rows} byKey={byKey} s={s} set={set} linear={linear} category={active} />}
+      {s.phase === 'rate' && <RateNext rows={rows} byKey={byKey} s={s} set={set} linear={linear} category={active} onBack={onBack} previous={undone[active]?.guts} />}
 
       {s.phase === 'merge' && s.bucketMerge && (
         <MergeQuestions
@@ -123,10 +129,13 @@ export const BeliScoresStep: React.FC<Props> = ({ categories, active, onActive, 
           intro="Beli sorted these into separate piles, so the order across them is a guess. Each pick puts a place where it belongs."
           onAnswer={(m) => set({ ...s, bucketMerge: m, phase: nextMergeQuestion(m) ? 'merge' : 'done' })}
           onStop={() => set({ ...s, bucketMerge: finishMerge(s.bucketMerge!), phase: 'done' })}
+          onBack={onBack}
         />
       )}
 
-      {s.phase === 'done' && <ListDone category={active} rows={rows} s={s} onRateMore={() => set({ ...s, phase: 'rate', skipped: [] })} />}
+      {s.phase === 'done' && (
+        <ListDone category={active} rows={rows} s={s} onRateMore={() => set({ ...s, phase: 'rate', skipped: [] })} onBack={onBack} />
+      )}
 
       {(s.phase === 'rate' || s.phase === 'done') && <Preview order={beliOrder(rows, s)} guts={s.guts} byKey={byKey} />}
     </>
@@ -164,6 +173,15 @@ export const ListTabs: React.FC<{
   </div>
 );
 
+/** Undoes the last answer: the same as the header's Back while there is one to undo */
+export const BackButton: React.FC<{ onBack?: () => void; label?: string }> = ({ onBack, label = 'Back' }) =>
+  onBack ? (
+    <SecondaryButton small onClick={onBack} className="inline-flex items-center gap-1.5">
+      <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+      {label}
+    </SecondaryButton>
+  ) : null;
+
 const BoundaryPick: React.FC<{
   title: string;
   hint: string;
@@ -174,7 +192,8 @@ const BoundaryPick: React.FC<{
   onNone: () => void;
   onSkip: () => void;
   skipLabel?: string;
-}> = ({ title, hint, rows, from, noneLabel, onPick, onNone, onSkip, skipLabel = 'Skip this' }) => (
+  onBack?: () => void;
+}> = ({ title, hint, rows, from, noneLabel, onPick, onNone, onSkip, skipLabel = 'Skip this', onBack }) => (
   <>
     <div>
       <h1 className="text-lg font-extrabold leading-tight">{title}</h1>
@@ -210,6 +229,7 @@ const BoundaryPick: React.FC<{
       <SecondaryButton small onClick={onSkip}>
         {skipLabel}
       </SecondaryButton>
+      <BackButton onBack={onBack} />
     </div>
   </>
 );
@@ -222,12 +242,20 @@ const RateNext: React.FC<{
   set: (s: ListScoreState) => void;
   linear: boolean;
   category: SpotCategory;
-}> = ({ rows, byKey, s, set, linear, category }) => {
+  onBack?: () => void;
+  /** Ratings Back just undid: a re-asked spot starts on its old rating */
+  previous?: Record<string, number>;
+}> = ({ rows, byKey, s, set, linear, category, onBack, previous }) => {
   const order = useMemo(() => beliOrder(rows, s), [rows, s]);
   const key = nextToRate(order, s.guts).find((k) => !s.skipped.includes(k));
   const estimate = useMemo(() => (key ? estimateScores(order, s.guts)[key] : 7), [key, order, s.guts]);
   const [draft, setDraft] = useState<{ key: string; rating: number } | null>(null);
-  const rating = draft && draft.key === key ? draft.rating : Math.round(Math.min(10, Math.max(1, estimate ?? 7)) * 10) / 10;
+  const rating =
+    draft && draft.key === key
+      ? draft.rating
+      : key && previous?.[key] !== undefined
+        ? previous[key]
+        : Math.round(Math.min(10, Math.max(1, estimate ?? 7)) * 10) / 10;
   const acc = listAccuracy(order, s.guts);
   const row = key ? byKey.get(key) : undefined;
   const position = key ? order.indexOf(key) + 1 : 0;
@@ -287,6 +315,11 @@ const RateNext: React.FC<{
             <PrimaryButton onClick={save}>Save and next</PrimaryButton>
             <SecondaryButton onClick={skip}>Don’t remember</SecondaryButton>
           </div>
+          {onBack && (
+            <div className="flex">
+              <BackButton onBack={onBack} label="Back to the last one" />
+            </div>
+          )}
         </div>
       )}
       <QuietButton onClick={() => set(afterRating(rows, s))} className="self-center">
@@ -303,7 +336,8 @@ export const MergeQuestions: React.FC<{
   intro: string;
   onAnswer: (next: MergeState) => void;
   onStop: () => void;
-}> = ({ merge, label, intro, onAnswer, onStop }) => {
+  onBack?: () => void;
+}> = ({ merge, label, intro, onAnswer, onStop, onBack }) => {
   const q = nextMergeQuestion(merge);
   if (!q) return null;
   const answer = (a: MergeAnswer) => onAnswer(answerMergeQuestion(merge, a));
@@ -341,12 +375,19 @@ export const MergeQuestions: React.FC<{
         <SecondaryButton small onClick={onStop}>
           Stop here
         </SecondaryButton>
+        <BackButton onBack={onBack} />
       </div>
     </>
   );
 };
 
-const ListDone: React.FC<{ category: SpotCategory; rows: BeliRankedRow[]; s: ListScoreState; onRateMore: () => void }> = ({ category, rows, s, onRateMore }) => {
+const ListDone: React.FC<{ category: SpotCategory; rows: BeliRankedRow[]; s: ListScoreState; onRateMore: () => void; onBack?: () => void }> = ({
+  category,
+  rows,
+  s,
+  onRateMore,
+  onBack,
+}) => {
   const order = beliOrder(rows, s);
   const acc = listAccuracy(order, s.guts);
   const left = nextToRate(order, s.guts).length;
@@ -358,11 +399,14 @@ const ListDone: React.FC<{ category: SpotCategory; rows: BeliRankedRow[]; s: Lis
         {Number.isFinite(acc.typicalError) ? `, so scores are within about ±${acc.typicalError.toFixed(1)}.` : ', so scores come from your order alone.'}
         {left > 0 ? ' Rating more makes them more exact.' : ''}
       </p>
-      {left > 0 && (
-        <SecondaryButton small onClick={onRateMore} className="self-start">
-          Rate more
-        </SecondaryButton>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {left > 0 && (
+          <SecondaryButton small onClick={onRateMore}>
+            Rate more
+          </SecondaryButton>
+        )}
+        <BackButton onBack={onBack} />
+      </div>
     </div>
   );
 };
