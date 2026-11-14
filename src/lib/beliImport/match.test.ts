@@ -55,6 +55,23 @@ describe('city check', () => {
     expect(placeIsInCity(telAviv, 'Tel Aviv-Yafo')).toBe(true);
   });
 
+  it('a county is not the city: "Orange, CA" is not all of Orange County', () => {
+    const inCounty = (city: string, county: string) => ({
+      addressComponents: [
+        { longText: city, shortText: city, types: ['locality', 'political'] },
+        { longText: county, shortText: county, types: ['administrative_area_level_2', 'political'] },
+        { longText: 'California', shortText: 'CA', types: ['administrative_area_level_1'] },
+        { longText: 'United States', shortText: 'US', types: ['country'] },
+      ],
+    });
+    expect(placeIsInCity(inCounty('Irvine', 'Orange County'), 'Orange, CA')).toBe(false);
+    expect(placeIsInCity(inCounty('Pasadena', 'Los Angeles County'), 'Los Angeles, CA')).toBe(false);
+    expect(placeIsInCity(inCounty('Orange', 'Orange County'), 'Orange, CA')).toBe(true);
+    // No locality at all: the county is all there is to go on
+    const unincorporated = { addressComponents: [{ longText: 'Orange County', types: ['administrative_area_level_2'] }, { shortText: 'US', types: ['country'] }] };
+    expect(placeIsInCity(unincorporated, 'Orange, CA')).toBe(true);
+  });
+
   it('rejects the same city name in another US state', () => {
     expect(placeIsInCity(place('a', 'A', 'Portland, ME'), 'Portland, OR')).toBe(false);
   });
@@ -83,6 +100,31 @@ describe('scoreLookup', () => {
     expect(r.status).toBe('review');
     expect(r.reasons).toContain('chain');
     expect(r.candidates).toHaveLength(3);
+  });
+
+  it('one branch in the city is matched, however many the chain has in the county', () => {
+    const branch = (id: string, city: string) => ({
+      ...place(id, 'Bean Co', `${city}, CA`, { types: ['cafe', 'food'], primaryType: 'cafe' }),
+      addressComponents: [
+        { longText: city, shortText: city, types: ['locality', 'political'] },
+        { longText: 'Orange County', shortText: 'Orange County', types: ['administrative_area_level_2', 'political'] },
+        { longText: 'California', shortText: 'CA', types: ['administrative_area_level_1'] },
+        { longText: 'United States', shortText: 'US', types: ['country'] },
+      ],
+    });
+    const r = scoreLookup(q('Bean Co', 'Orange, CA', ['coffee_tea']), [branch('i', 'Irvine'), branch('o', 'Orange'), branch('t', 'Tustin')], meta);
+    expect(r.status).toBe('matched');
+    expect(r.best!.placeId).toBe('o');
+  });
+
+  it('a closed old listing next to the open one is not a second branch', () => {
+    const r = scoreLookup(
+      q('Old Fig', 'Irvine, CA'),
+      [place('new', 'Old Fig', 'Irvine, CA'), place('old', 'Old Fig', 'Irvine, CA', { businessStatus: 'CLOSED_PERMANENTLY' })],
+      meta
+    );
+    expect(r.status).toBe('matched');
+    expect(r.best!.placeId).toBe('new');
   });
 
   it('reviews a match in the wrong city or with a different name, and the wrong kind of place', () => {

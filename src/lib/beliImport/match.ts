@@ -34,7 +34,14 @@ export function splitBeliCity(raw: string): { city: string; region?: string } {
 }
 
 const NYC_BOROUGHS = new Set(['brooklyn', 'manhattan', 'queens', 'bronx', 'the bronx', 'staten island']);
-const CITY_TYPES = ['locality', 'postal_town', 'sublocality', 'sublocality_level_1', 'administrative_area_level_2', 'administrative_area_level_3', 'neighborhood'];
+/** The place's own city, borough or neighbourhood */
+const CITY_TYPES = ['locality', 'postal_town', 'sublocality', 'sublocality_level_1', 'neighborhood'];
+/**
+ * Counties and districts: only for places with no locality or postal town. Checked first they made
+ * "Orange, CA" match all of Orange County ("Los Angeles" all of LA County), so every branch of a
+ * chain in the county looked like one in the city and the place was asked about.
+ */
+const AREA_TYPES = ['administrative_area_level_2', 'administrative_area_level_3'];
 
 const loose = (s: string) => foldText(s).replace(/[-–]/g, ' ').replace(/\s+/g, ' ');
 
@@ -46,8 +53,10 @@ export function placeIsInCity(place: any, beliCity: string): boolean {
     ? place.addressComponents
     : [];
   const target = loose(city);
+  const hasCity = comps.some((c) => c.types?.some((t) => t === 'locality' || t === 'postal_town'));
+  const types = hasCity ? CITY_TYPES : [...CITY_TYPES, ...AREA_TYPES];
   const names = comps
-    .filter((c) => c.types?.some((t) => CITY_TYPES.includes(t)))
+    .filter((c) => c.types?.some((t) => types.includes(t)))
     .flatMap((c) => [c.longText, c.shortText])
     .filter((t): t is string => Boolean(t))
     .map(loose);
@@ -124,7 +133,8 @@ export function scoreLookup(query: MatchQuery, places: any[], meta: { fromCache:
 
   const best = scored[0];
   const strong = (s: Scored) => s.name >= STRONG_NAME && s.city;
-  const branches = scored.filter((s) => strong(s) && s.cand.placeId !== best.cand.placeId);
+  // A closed old listing of an open place isn't another branch to choose from
+  const branches = scored.filter((s) => strong(s) && s.cand.placeId !== best.cand.placeId && (best.closed || !s.closed));
   const reasons: MatchReason[] = [];
   if (best.name < STRONG_NAME) reasons.push('name');
   if (!best.city) reasons.push('city');

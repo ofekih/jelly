@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '4.7.2',
+    date: '2026-11-14',
+    title: 'Fewer “which one?” questions',
+    highlights: [
+      'Beli import: a place with one branch in your city is matched on its own, instead of asking about every branch in the county',
+    ],
+  },
+  {
     version: '4.7.1',
     date: '2026-11-14',
     title: 'Back, one answer at a time',
