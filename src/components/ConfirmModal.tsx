@@ -1,6 +1,7 @@
 import React from 'react';
 import { LogOut, Trash2, X } from 'lucide-react';
 import { useBodyScrollLock } from '../lib/useBodyScrollLock';
+import { useBackHandler } from '../lib/backStack';
 
 export interface ConfirmModalProps {
   isOpen: boolean;
@@ -24,6 +25,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   onCancel,
 }) => {
   useBodyScrollLock(isOpen);
+  useBackHandler(isOpen, onCancel);
   if (!isOpen) return null;
 
   return (

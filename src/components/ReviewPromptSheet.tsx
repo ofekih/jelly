@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CATEGORY_LABEL, RestaurantEntry } from '../types';
 import { cleanReviewText } from '../lib/reviews';
 import { hasSquareCover, posterUrl } from '../lib/media';
-import { CloseButton, Sheet } from './Sheet';
+import { BackButton, CloseButton, Sheet } from './Sheet';
 import { ScoreBadge } from './ScoreBadge';
 import { PosterThumb } from './PosterThumb';
 import { ReviewComposer } from './ReviewComposer';
@@ -19,6 +19,8 @@ interface ReviewPromptSheetProps {
   /** Saves the review; rejects on failure */
   onPost: (text: string) => Promise<void>;
   onSkip: () => void;
+  /** Takes the ranking back and returns to its last side-by-side pick */
+  onBack?: () => void;
 }
 
 /**
@@ -32,6 +34,7 @@ export const ReviewPromptSheet: React.FC<ReviewPromptSheetProps> = ({
   alreadyPosted = true,
   onPost,
   onSkip,
+  onBack,
 }) => {
   const [text, setText] = useState('');
   const [touched, setTouched] = useState(false);
@@ -64,9 +67,15 @@ export const ReviewPromptSheet: React.FC<ReviewPromptSheetProps> = ({
   };
 
   return (
-    <Sheet onClose={onSkip} maxWidthClassName="max-w-md" maxHeightClassName="max-h-[92vh]">
+    <Sheet onClose={onSkip} onBack={onBack} maxWidthClassName="max-w-md" maxHeightClassName="max-h-[92vh]">
       {(scrollContainerRef) => (
         <div ref={scrollContainerRef} className="px-5 pt-3 sm:pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] overflow-y-auto space-y-4" data-testid="review-prompt">
+          {onBack && (
+            <div className="-mt-1 -mb-2 flex items-center justify-between">
+              <BackButton onClick={onBack} label="Back" />
+              <CloseButton onClick={onSkip} className="-mr-1.5" iconClassName="w-5 h-5" />
+            </div>
+          )}
           <div className="flex items-start gap-3">
             {entry.media && (
               <PosterThumb src={posterUrl(entry.media, 154)} square={hasSquareCover(entry.placeId)} className="w-11 h-[66px] shadow-sm" />
@@ -80,7 +89,7 @@ export const ReviewPromptSheet: React.FC<ReviewPromptSheetProps> = ({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <ScoreBadge score={entry.magicScore} size="md" />
-              <CloseButton onClick={onSkip} className="" iconClassName="w-5 h-5" />
+              {!onBack && <CloseButton onClick={onSkip} className="" iconClassName="w-5 h-5" />}
             </div>
           </div>
 

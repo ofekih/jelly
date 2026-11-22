@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { categoryOptions, entryToCandidate } from '../lib/addFlow';
 import { useHistoryPage } from '../lib/useHistoryPage';
+import { historyBack } from '../lib/backStack';
 import { usePresence } from '../lib/usePresence';
 import { UserCoordinates } from '../lib/geo';
 import { trackEvent } from '../firebase';
@@ -29,6 +30,12 @@ interface AddAndRateModalProps {
   myUid?: string | null;
   bookmarkedPlaceIds?: Set<string>;
   friendLists?: SharedListPayload[];
+  /** Back from side-by-side: straight to the rating sheet with the list and rating picked before */
+  resume?: { candidate: PlaceCandidate; category: SpotCategory; rating: number } | null;
+  /** Opened from another sheet (e.g. a spot's details): the rating sheet shows "‹ backLabel", whose
+   * tap closes the flow through `onClose` (the parent reopens), while ✕ calls `onCloseAll` first */
+  backLabel?: string;
+  onCloseAll?: () => void;
   /** Re-rank this entry (or rank a bookmark / For you pick): skips the search, straight to rating */
   reRankingEntry?: RestaurantEntry | null;
   defaultCity?: string;
@@ -62,6 +69,9 @@ export const AddAndRateModal: React.FC<AddAndRateModalProps> = ({
   bookmarkedPlaceIds,
   friendLists = [],
   reRankingEntry = null,
+  resume = null,
+  backLabel,
+  onCloseAll,
   defaultCity = '',
   customPlacesApiKey = '',
   linearRatingScale = false,
@@ -85,17 +95,20 @@ export const AddAndRateModal: React.FC<AddAndRateModalProps> = ({
   // Opening: push the search page, or the rating sheet alone for a re-rank
   useEffect(() => {
     if (!isOpen) return;
-    if (reRankingEntry) {
+    if (resume) {
+      setRating({ candidate: resume.candidate, category: resume.category });
+      showRate();
+    } else if (reRankingEntry) {
       setRating({ candidate: entryToCandidate(reRankingEntry), category: reRankingEntry.category });
       showRate();
     } else {
       setSession((s) => s + 1);
       showSearch();
     }
-  }, [isOpen, reRankingEntry, showRate, showSearch]);
+  }, [isOpen, reRankingEntry, resume, showRate, showSearch]);
 
   // The bottom layer went away (✕, Back, swipe): the flow is closed
-  const bottomOpen = reRankingEntry ? rateOpen : searchOpen;
+  const bottomOpen = reRankingEntry || resume ? rateOpen : searchOpen;
   const startedRef = useRef(false);
   useEffect(() => {
     if (!isOpen) {
@@ -114,7 +127,7 @@ export const AddAndRateModal: React.FC<AddAndRateModalProps> = ({
     if (isOpen) return;
     const state = (window.history.state ?? {}) as Record<string, unknown>;
     const depth = HISTORY_KEYS.filter((key) => state[key]).length;
-    if (depth > 0) window.history.go(-depth);
+    if (depth > 0) historyBack(depth);
   }, [isOpen]);
 
   // Escape closes the top layer
@@ -204,9 +217,17 @@ export const AddAndRateModal: React.FC<AddAndRateModalProps> = ({
           searchCategory={rating.category}
           reRankingEntry={reRankingEntry}
           lockedCategory={rating.locked ? rating.category : undefined}
+          initialCategory={resume?.category}
+          initialRating={resume?.rating}
           existingRestaurants={existingRestaurants}
           linearRatingScale={linearRatingScale}
-          onClose={hideRate}
+          onClose={() => {
+            // The rating sheet is the whole flow here: ✕ / swipe close everything
+            if (backLabel && !searchOpen) onCloseAll?.();
+            hideRate();
+          }}
+          backLabel={backLabel && !searchOpen ? backLabel : undefined}
+          onBack={hideRate}
           onComplete={onCompleteQuestions}
           onSaveForLater={
             !reRankingEntry && onAddBookmark

@@ -17,6 +17,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '4.8.0',
+    date: '2026-11-22',
+    title: 'Back wherever you need it',
+    highlights: [
+      'Order check: Back takes back your last pick, puts the order back and asks that pair again',
+      'Side-by-side: Back undoes a pick, and before the first one goes back to your rating. Changed your mind after the last pick? Back (or Undo) reopens it',
+      'Re-ranking from a spot, a blend or a friend’s list from Friends, and Beli import or the tour from Settings now lead back where you came from',
+      'Your phone’s back button now steps back through sheets instead of leaving them all',
+      'Score colors match the rating line: red is only for spots below 4.2, and yellow, cyan, teal and green follow where the line changes color, on your list, the map and share cards',
+    ],
+  },
+  {
     version: '4.7.2',
     date: '2026-11-14',
     title: 'Fewer “which one?” questions',

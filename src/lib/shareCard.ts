@@ -3,6 +3,7 @@
  * `/l/<uid>` share links (a 1200×630 landscape PNG drawn by the `sharePage` function). Pure
  * drawing on a 2D context, so the browser canvas and `@napi-rs/canvas` share it.
  */
+import { SCORE_TONE_HEX, scoreTone } from './scoreColors';
 
 /** The parts of a 2D canvas context the card uses (the browser's and `@napi-rs/canvas`'s fit). */
 export interface CardContext {
@@ -53,10 +54,7 @@ const PORTRAIT = { width: 440, header: 96, row: 46, footer: 52 };
 const LANDSCAPE = { header: 100, row: 38, gap: 28, margin: 28 };
 
 export function getScoreBadgeHex(score: number): string {
-  if (score >= 9.0) return '#059669';
-  if (score >= 7.8) return '#0d9488';
-  if (score >= 6.5) return '#d97706';
-  return '#e11d48';
+  return SCORE_TONE_HEX[scoreTone(score)];
 }
 
 /** Canvas size in pixels (both layouts are drawn at 2× their logical size). */

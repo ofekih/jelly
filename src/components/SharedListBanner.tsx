@@ -2,6 +2,8 @@ import React from 'react';
 import { Check, Sparkles, UserPlus, X } from 'lucide-react';
 import { SharedListPayload } from '../types';
 import { Avatar } from './Avatar';
+import { BackButton } from './Sheet';
+import { useBackHandler } from '../lib/backStack';
 import { FollowCounts } from './FollowCounts';
 
 interface SharedListBannerProps {
@@ -12,6 +14,8 @@ interface SharedListBannerProps {
   onToggleFollow: () => void;
   onBlend: () => void;
   onExit: () => void;
+  /** Opened from Friends: "‹ Friends" first in the banner goes back there (✕ still returns to your list) */
+  onBackToFriends?: () => void;
   onOpenFollowList: (title: string, users: SharedListPayload[]) => void;
 }
 
@@ -23,8 +27,12 @@ export const SharedListBanner: React.FC<SharedListBannerProps> = ({
   onToggleFollow,
   onBlend,
   onExit,
+  onBackToFriends,
   onOpenFollowList,
-}) => (
+}) => {
+  // The phone's Back from a friend's list opened from Friends goes back to Friends
+  useBackHandler(Boolean(onBackToFriends), () => onBackToFriends?.());
+  return (
   <section
     aria-label={`${list.ownerName}’s list`}
     className="relative rounded-3xl p-3.5 pr-12 bg-emerald-500/10 dark:bg-emerald-500/[0.12] border border-emerald-500/20"
@@ -38,6 +46,12 @@ export const SharedListBanner: React.FC<SharedListBannerProps> = ({
     >
       <X className="w-[18px] h-[18px]" />
     </button>
+
+    {onBackToFriends && (
+      <div className="-mt-1.5 mb-1">
+        <BackButton onClick={onBackToFriends} label="Friends" />
+      </div>
+    )}
 
     <div className="flex items-center gap-3 min-w-0">
       <Avatar photoURL={list.photoURL} name={list.ownerName} size={44} />
@@ -86,4 +100,5 @@ export const SharedListBanner: React.FC<SharedListBannerProps> = ({
       </button>
     </div>
   </section>
-);
+  );
+};

@@ -39,6 +39,9 @@ interface EatTogetherModalProps {
     recommendedByUid?: string
   ) => void;
   onOpenFriendsModal: () => void;
+  /** Opened from Friends: "‹ Friends" goes back there (✕ closes) */
+  onBack?: () => void;
+  backLabel?: string;
 }
 
 export const EatTogetherModal: React.FC<EatTogetherModalProps> = ({
@@ -54,6 +57,8 @@ export const EatTogetherModal: React.FC<EatTogetherModalProps> = ({
   userLocation = null,
   onSaveFriendSpotToBookmarks,
   onOpenFriendsModal,
+  onBack,
+  backLabel,
 }) => {
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
   const [activeSection, setActiveSection] = useState<
@@ -152,20 +157,31 @@ export const EatTogetherModal: React.FC<EatTogetherModalProps> = ({
     });
 
   return (
-    <Sheet onClose={onClose} maxWidthClassName="max-w-lg" maxHeightClassName="max-h-[88vh]">
+    <Sheet onClose={onClose} onBack={onBack} maxWidthClassName="max-w-lg" maxHeightClassName="max-h-[88vh]">
       {(scrollContainerRef) => (
         <>
           <SheetHeader
             icon={<Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
             title={`${GROUP_COPY[group].together} · Blend`}
             onClose={onClose}
+            onBack={onBack}
+            backLabel={backLabel}
           >
-            {blend.tasteMatchPct !== null && (
+            {!onBack && blend.tasteMatchPct !== null && (
               <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
                 {blend.tasteMatchPct}% Taste Match
               </span>
             )}
           </SheetHeader>
+          {/* Opened from Friends the header has a ‹, so the match sits under it */}
+          {onBack && blend.tasteMatchPct !== null && (
+            <div className="px-5 pt-2 -mb-1 text-center">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                {blend.tasteMatchPct}% Taste Match
+              </span>
+            </div>
+          )}
+
 
           {friends.length === 0 ? (
             <div className="p-8 text-center space-y-3">

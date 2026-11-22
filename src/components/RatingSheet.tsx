@@ -18,6 +18,7 @@ import { pctToSpectrumRating, spectrumGradient, spectrumRatingToPct } from '../l
 import { RATING_TIERS, getRatingTier, getVibeLabel } from '../lib/ratingTiers';
 import { trackEvent } from '../firebase';
 import { PosterThumb } from './PosterThumb';
+import { BackButton } from './Sheet';
 
 interface RatingSheetProps {
   candidate: PlaceCandidate;
@@ -36,6 +37,12 @@ interface RatingSheetProps {
     category: SpotCategory,
     existingIdToReplace?: string
   ) => void;
+  /** Back from side-by-side: the list and rating picked last time */
+  initialCategory?: SpotCategory;
+  /** Shows "‹ backLabel": back to the sheet this was opened from (✕ then closes everything) */
+  backLabel?: string;
+  onBack?: () => void;
+  initialRating?: number;
   /** Shows "Haven't been yet? Save to Want to Try" */
   onSaveForLater?: () => void;
 }
@@ -57,6 +64,10 @@ export const RatingSheet: React.FC<RatingSheetProps> = ({
   onClose,
   onComplete,
   onSaveForLater,
+  initialCategory,
+  initialRating,
+  backLabel,
+  onBack,
 }) => {
   const fixedCategory = reRankingEntry?.category ?? lockedCategory;
   const group = CATEGORY_GROUP[fixedCategory ?? searchCategory];
@@ -65,7 +76,9 @@ export const RatingSheet: React.FC<RatingSheetProps> = ({
   useBodyScrollLock();
   const swipe = useSwipeDownDismiss({ onClose });
   const candidateCategories = fixedCategory ? [fixedCategory] : categoryOptions(candidate, searchCategory);
-  const [category, setCategory] = useState<SpotCategory>(candidateCategories[0]);
+  const [category, setCategory] = useState<SpotCategory>(
+    initialCategory && candidateCategories.includes(initialCategory) ? initialCategory : candidateCategories[0]
+  );
   // The ranking this one replaces (none when it's new to the chosen list), and your rankings elsewhere
   const replacing = reRankingEntry
     ? existingRestaurants.find((r) => r.id === reRankingEntry.id)
@@ -73,7 +86,7 @@ export const RatingSheet: React.FC<RatingSheetProps> = ({
   const alsoRankedIn = rankingsInGroup(candidate, group, existingRestaurants).filter((r) => r.category !== category);
   const seed = reRankingEntry ?? replacing;
   const previous = seed?.initialRating !== undefined ? Math.round(seed.initialRating * 10) / 10 : null;
-  const [previewRating, setPreviewRating] = useState<number | null>(previous);
+  const [previewRating, setPreviewRating] = useState<number | null>(initialRating ?? previous);
   const [isDraggingLine, setIsDraggingLine] = useState(false);
   const [showAllCategories, setShowAllCategories] = useState(false);
   const displayedCategories = showAllCategories
@@ -135,7 +148,8 @@ export const RatingSheet: React.FC<RatingSheetProps> = ({
           {...swipe.bindHandleTouch}
           className="px-5 pt-1 sm:pt-4 pb-2 flex items-center justify-between shrink-0 touch-none select-none"
         >
-          <span className="text-xs font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">
+          {onBack && backLabel && <BackButton onClick={onBack} label={backLabel} labelClassName="max-w-[6.5rem]" />}
+          <span className="min-w-0 truncate text-xs font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">
             {replacing ? 'Re-rank in' : alsoRankedIn.length > 0 ? 'Add to' : 'Rank in'} {CATEGORY_LABEL[category]}
           </span>
           <button

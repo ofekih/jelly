@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { useBackHandler } from '../lib/backStack';
+import { BackButton } from './Sheet';
 import { CATEGORY_LABEL, RestaurantEntry } from '../types';
 import { PendingPlacement, placementPool, PlacementResult } from '../lib/rankingActions';
 import { useBodyScrollLock } from '../lib/useBodyScrollLock';
@@ -23,7 +25,12 @@ interface SxSArenaModalProps {
   onClose: () => void;
   existingRestaurants: RestaurantEntry[]; // All lists; filtered to the candidate's category
   pendingPlacement: PendingPlacement | null;
-  onFinishPlacement: (placement: PendingPlacement, result: PlacementResult) => void;
+  /** `finalState`: the search after the last pick, so the ranking can be undone back into it */
+  onFinishPlacement: (placement: PendingPlacement, result: PlacementResult, finalState: SxSSearchState) => void;
+  /** Before the first pick, ‹ goes back to the rating sheet (rating kept) */
+  onBackToRating?: () => void;
+  /** Start from this search instead of a fresh one (undoing a finished ranking reopens its last pick) */
+  resumeState?: SxSSearchState | null;
 }
 
 export const SxSArenaModal: React.FC<SxSArenaModalProps> = ({
@@ -32,6 +39,8 @@ export const SxSArenaModal: React.FC<SxSArenaModalProps> = ({
   existingRestaurants,
   pendingPlacement,
   onFinishPlacement,
+  onBackToRating,
+  resumeState = null,
 }) => {
   useBodyScrollLock(isOpen);
   const swipe = useSwipeDownDismiss({ onClose });
@@ -43,13 +52,17 @@ export const SxSArenaModal: React.FC<SxSArenaModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || !pendingPlacement) return;
+    if (resumeState) {
+      setSearchState(resumeState);
+      return;
+    }
     const initial = initSxSSearch(
       pool,
       pendingPlacement.initialRating,
       pendingPlacement.cuisines
     );
     setSearchState(initial);
-  }, [isOpen, pendingPlacement, pool]);
+  }, [isOpen, pendingPlacement, pool, resumeState]);
 
   const currentMatch = useMemo(() => {
     if (!searchState) return null;
@@ -67,7 +80,7 @@ export const SxSArenaModal: React.FC<SxSArenaModalProps> = ({
           ? []
           : [{ opponentId: h.opponentId, result: h.outcome === 'new_wins' ? 1 : h.outcome === 'tie' ? 0.5 : 0 }]
       ),
-    });
+    }, state);
   };
 
   // Auto-finish if pool is empty or no opponent needed
@@ -102,6 +115,15 @@ export const SxSArenaModal: React.FC<SxSArenaModalProps> = ({
     }
   };
 
+  // ‹ (and the phone's Back): undo the last pick, or before any, back to the rating sheet
+  const canUndo = Boolean(searchState && searchState.history.length > 0);
+  const back = () => {
+    if (searchState && canUndo) setSearchState(undoLastSxSStep(searchState));
+    else if (onBackToRating) onBackToRating();
+    else onClose();
+  };
+  useBackHandler(isOpen && Boolean(pendingPlacement), back, () => canUndo);
+
   // Keyboard shortcuts
   useEffect(() => {
     if (!isOpen || !currentMatch) return;
@@ -118,6 +140,9 @@ export const SxSArenaModal: React.FC<SxSArenaModalProps> = ({
       } else if (e.key === ' ') {
         e.preventDefault();
         handleChoice('skip');
+      } else if (e.key === 'Backspace' && (canUndo || onBackToRating)) {
+        e.preventDefault();
+        back();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -175,28 +200,24 @@ export const SxSArenaModal: React.FC<SxSArenaModalProps> = ({
         </div>
 
         {/* Minimal Top Header */}
-        <div {...swipe.bindHandleTouch} className="px-5 pt-2 sm:pt-4 pb-2 flex items-center justify-between touch-none select-none">
-          <div className="w-8">
-            {searchState.history.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setSearchState(undoLastSxSStep(searchState))}
-                className="p-1.5 -ml-1.5 rounded-full text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                title="Undo last pick"
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
-            )}
+        <div {...swipe.bindHandleTouch} className="px-5 pt-2 sm:pt-4 pb-2 grid grid-cols-[4.75rem_1fr_4.75rem] items-center touch-none select-none">
+          {/* Undo the last pick ("Back"), or before the first one, back to the rating sheet */}
+          <div>
+            {canUndo ? (
+              <BackButton onClick={back} label="Back" />
+            ) : onBackToRating ? (
+              <BackButton onClick={back} label="Rating" />
+            ) : null}
           </div>
 
-          <span className="text-xs font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">
+          <span className="text-center text-xs font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">
             Which do you prefer?
           </span>
 
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 -mr-1.5 rounded-full text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            className="justify-self-end p-1.5 -mr-1.5 rounded-full text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
             aria-label="Close"
           >
             <X className="w-5 h-5" />

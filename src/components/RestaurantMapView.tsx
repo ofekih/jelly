@@ -10,6 +10,7 @@ import {
   UserCoordinates,
 } from '../lib/geo';
 import { ScoreBadge } from './ScoreBadge';
+import { SCORE_TONE_HEX, SCORE_TONE_RING_HEX, scoreTone } from '../lib/scoreColors';
 import { spotPrice } from '../lib/groups';
 
 declare global {
@@ -215,16 +216,8 @@ function getEntryCoords(
 }
 
 function getPinColors(score: number): { bg: string; border: string; text: string } {
-  if (score >= 9.0) {
-    return { bg: '#059669', border: '#6ee7b7', text: '#ffffff' };
-  }
-  if (score >= 7.8) {
-    return { bg: '#0d9488', border: '#5eead4', text: '#ffffff' };
-  }
-  if (score >= 6.5) {
-    return { bg: '#d97706', border: '#fcd34d', text: '#ffffff' };
-  }
-  return { bg: '#e11d48', border: '#fda4af', text: '#ffffff' };
+  const tone = scoreTone(score);
+  return { bg: SCORE_TONE_HEX[tone], border: SCORE_TONE_RING_HEX[tone], text: '#ffffff' };
 }
 
 function createHtmlOverlay(

@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { moveTargetsFor, rankingsInGroup } from './lib/addFlow';
+import { SxSSearchState, undoLastSxSStep } from './lib/rankingEngine';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -302,6 +303,17 @@ export const App: React.FC = () => {
   const [rankingBookmark, setRankingBookmark] = useState<BookmarkEntry | null>(null);
   const [pendingPlacement, setPendingPlacement] = useState<PendingPlacement | null>(null);
   const [isSxSOpen, setIsSxSOpen] = useState(false);
+  // Undoing a finished ranking reopens side-by-side at its last pick
+  const [sxsResume, setSxsResume] = useState<SxSSearchState | null>(null);
+  // "‹" back to the sheet a flow was opened from: a spot's details (rating), Friends (blend, a
+  // friend's list) or Settings (Beli import, the tour). Cleared when the flow finishes or ✕ closes it.
+  const detailReturnRef = useRef<RestaurantEntry | null>(null);
+  const [eatTogetherFromFriends, setEatTogetherFromFriends] = useState(false);
+  // The uid of the friend's list opened from Friends (its banner then offers "‹ Friends")
+  const [sharedListFromFriends, setSharedListFromFriends] = useState<string | null>(null);
+  const settingsReturnRef = useRef<'beli' | 'tour' | null>(null);
+  // Side-by-side's "‹ Rating": the rating sheet again, with the list and rating picked
+  const [ratingResume, setRatingResume] = useState<{ candidate: PlaceCandidate; category: SpotCategory; rating: number } | null>(null);
   const [isOrderCheckOpen, setIsOrderCheckOpen] = useState(false);
   const [orderCheckSnoozed, setOrderCheckSnoozed] = useState<Set<SpotCategory>>(new Set());
   const [activeDetailSpot, setActiveDetailSpot] = useState<RestaurantEntry | null>(null);
@@ -314,6 +326,8 @@ export const App: React.FC = () => {
     /** Your earlier review (undefined while loading, null when there's none); `here` is false for
      * one carried over as a draft from the list the spot was re-ranked out of */
     existing: { text: string; createdAt: number; here: boolean } | null | undefined;
+    /** Takes the ranking back and reopens its last side-by-side pick */
+    undo?: () => void;
   } | null>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isFriendsOpen, setIsFriendsOpen] = useState(false);
@@ -343,6 +357,14 @@ export const App: React.FC = () => {
   const [beliStartOnAsk, setBeliStartOnAsk] = useState(false);
   const [beliStatus, setBeliStatus] = useState<BeliImportStatus>(() => readBeliStatus());
   const updateBeliStatus = (patch: Partial<BeliImportStatus>) => setBeliStatus(writeBeliStatus(patch));
+  // Opened from Settings and closed without going to a list: back to Settings
+  useEffect(() => {
+    if (isBeliOpen || settingsReturnRef.current !== 'beli') return;
+    settingsReturnRef.current = null;
+    openSettings();
+    // openSettings is rebuilt every render; this only reacts to the import closing
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isBeliOpen]);
   const openBeliImport = (onAsk = false) => {
     trackEvent('beli_import_open', { ask: onAsk });
     setBeliStartOnAsk(onAsk);
@@ -598,6 +620,13 @@ export const App: React.FC = () => {
       uid: user.uid,
       onRestaurants: (items) => {
         cloudLoadedRef.current = true;
+        // While our own list saves are in flight, a snapshot can be the echo of an earlier one:
+        // applying it would undo a newer local change and make the next save diff against stale
+        // data. Hold the latest and apply it once they're done (it includes all of them by then).
+        if (listWritesInFlightRef.current > 0) {
+          heldListRef.current = items;
+          return;
+        }
         restaurantsRef.current = items;
         setRestaurants(items);
       },
@@ -648,6 +677,24 @@ export const App: React.FC = () => {
 
   // `ordered` may contain every category; each category list is re-scored independently
   // Only docs whose contents changed (plus `deletedId`) are written to Firestore
+  // Our own list saves still in flight, and the cloud list that arrived meanwhile (see onRestaurants)
+  const listWritesInFlightRef = useRef(0);
+  const heldListRef = useRef<RestaurantEntry[] | null>(null);
+  const trackListWrite = async (write: () => Promise<unknown>) => {
+    listWritesInFlightRef.current++;
+    try {
+      await write();
+    } finally {
+      listWritesInFlightRef.current--;
+      const held = heldListRef.current;
+      if (listWritesInFlightRef.current === 0 && held) {
+        heldListRef.current = null;
+        restaurantsRef.current = held;
+        setRestaurants(held);
+      }
+    }
+  };
+
   const persistOrderedRestaurants = async (ordered: RestaurantEntry[], deletedId?: string) => {
     const recomputed = recomputeAllCategoryScores(ordered);
     const changed = changedDocs(recomputed, restaurantsRef.current);
@@ -659,12 +706,14 @@ export const App: React.FC = () => {
     if (user) {
       try {
         const colPath = ['users', user.uid, 'restaurants'] as const;
-        await commitInBatches(db, [
-          ...(deletedId ? [(b: WriteBatch) => b.delete(doc(db, ...colPath, deletedId))] : []),
-          ...changed.map((item) => (b: WriteBatch) =>
-            b.set(doc(db, ...colPath, item.id), stripUndefined(item))
-          ),
-        ]);
+        await trackListWrite(() =>
+          commitInBatches(db, [
+            ...(deletedId ? [(b: WriteBatch) => b.delete(doc(db, ...colPath, deletedId))] : []),
+            ...changed.map((item) => (b: WriteBatch) =>
+              b.set(doc(db, ...colPath, item.id), stripUndefined(item))
+            ),
+          ])
+        );
         // Community averages for these spots now include the new scores
         refreshPlaceStatsSoon(
           [...changed, ...(deleted ? [deleted] : [])]
@@ -689,7 +738,7 @@ export const App: React.FC = () => {
     restaurantsRef.current = nextRestaurants;
     setRestaurants(nextRestaurants);
     setBookmarks(nextBookmarks);
-    await persistListChange(change, { db, uid: user?.uid ?? null });
+    await trackListWrite(() => persistListChange(change, { db, uid: user?.uid ?? null }));
     const touched = new Set([...change.prevRestaurants, ...nextRestaurants].map((r) => r.id));
     refreshPlaceStatsSoon(
       [...change.prevRestaurants, ...nextRestaurants]
@@ -1256,7 +1305,9 @@ export const App: React.FC = () => {
     existingIdToReplace?: string
   ) => {
     setIsAddModalOpen(false);
+    rankContextRef.current = { reRankingEntry, move: moveRef.current };
     setReRankingEntry(null);
+    setRatingResume(null);
     const move = moveRef.current;
     moveRef.current = null;
     if (move && existingIdToReplace === move.toId) existingIdToReplace = move.fromId;
@@ -1306,13 +1357,50 @@ export const App: React.FC = () => {
     openRankFor({ ...spot, category });
   };
 
-  const handleFinishPlacement = (placement: PendingPlacement, result: PlacementResult) => {
-    setIsSxSOpen(false);
-    setPendingPlacement(null);
-    return finishPlacement(placement, result);
+  // What the rating sheet was opened with, for side-by-side's "‹ Rating"
+  const rankContextRef = useRef<{ reRankingEntry: RestaurantEntry | null; move: { fromId: string; toId: string } | null }>({
+    reRankingEntry: null,
+    move: null,
+  });
+
+  // Reopens the spot's details a rating flow was started from (its latest copy)
+  const returnToDetail = () => {
+    const spot = detailReturnRef.current;
+    detailReturnRef.current = null;
+    if (!spot) return;
+    setActiveDetailSpot(restaurantsRef.current.find((r) => r.id === spot.id) ?? spot);
   };
 
-  const finishPlacement = async (placement: PendingPlacement, result: PlacementResult) => {
+  const backToRating = (placement: PendingPlacement) => {
+    trackEvent('sxs_back_to_rating', { category: placement.category });
+    setIsSxSOpen(false);
+    setPendingPlacement(null);
+    setSxsResume(null);
+    setReRankingEntry(rankContextRef.current.reRankingEntry);
+    moveRef.current = rankContextRef.current.move;
+    setRatingResume({ candidate: placement.candidate, category: placement.category, rating: placement.initialRating });
+    setIsAddModalOpen(true);
+  };
+
+  const handleFinishPlacement = (placement: PendingPlacement, result: PlacementResult, finalState: SxSSearchState) => {
+    detailReturnRef.current = null;
+    setIsSxSOpen(false);
+    setPendingPlacement(null);
+    setSxsResume(null);
+    // Undo puts both lists back as they are now and reopens the last pick
+    const before = { restaurants: restaurantsRef.current, bookmarks };
+    const undo = () => {
+      trackEvent('undo_ranking', { category: placement.category });
+      setReviewPrompt(null);
+      applyListChange(before.restaurants, before.bookmarks);
+      setSxsResume(undoLastSxSStep(finalState));
+      setPendingPlacement(placement);
+      setIsSxSOpen(true);
+    };
+    return finishPlacement(placement, result, undo);
+  };
+
+  const finishPlacement = async (placement: PendingPlacement, result: PlacementResult, undo?: () => void) => {
     const placed = placeSpot(restaurants, placement, result, Date.now());
     const movedFrom = placed.removedId ? restaurants.find((r) => r.id === placed.removedId) : undefined;
     await persistOrderedRestaurants(placed.restaurants, placed.removedId);
@@ -1331,7 +1419,7 @@ export const App: React.FC = () => {
     const rankedMessage = `Ranked ${placed.entry.name} #${placed.position} in ${CATEGORY_LABEL[placed.entry.category]} · ${placed.entry.magicScore.toFixed(1)}`;
     const key = user ? reviewKeyForEntry(placed.entry) : null;
     if (!user || !key) {
-      showToast(rankedMessage);
+      showToast(rankedMessage, undo ? { action: { label: 'Undo', onClick: undo } } : undefined);
       return;
     }
     // Offer a public review (prefilled with the one they wrote before, if any)
@@ -1341,6 +1429,7 @@ export const App: React.FC = () => {
       position: placed.position,
       rankedMessage,
       existing: cachedMine ? { text: cachedMine.text, createdAt: cachedMine.createdAt, here: true } : undefined,
+      undo,
     });
     const uid = user.uid;
     const oldKey = movedFrom ? reviewKeyForEntry(movedFrom) : null;
@@ -1393,9 +1482,9 @@ export const App: React.FC = () => {
   const handleSkipReview = () => {
     if (!reviewPrompt) return;
     trackEvent('skip_review', { category: reviewPrompt.entry.category });
-    const { rankedMessage } = reviewPrompt;
+    const { rankedMessage, undo } = reviewPrompt;
     setReviewPrompt(null);
-    showToast(rankedMessage);
+    showToast(rankedMessage, undo ? { action: { label: 'Undo', onClick: undo } } : undefined);
   };
 
   // Drag-and-drop reorder
@@ -1431,6 +1520,14 @@ export const App: React.FC = () => {
     const next = applyCheckAnswer(getCategoryList(current, category), conflict, outcome, Date.now());
     trackEvent('order_check_answer', { outcome, category, margin: Math.round(conflict.margin * 100) / 100 });
     await persistOrderedRestaurants(replaceCategoryList(current, category, next));
+  };
+
+  // Order check Back: the list as it was before the last answer
+  const handleOrderCheckRestore = async (before: RestaurantEntry[]) => {
+    const category = before[0]?.category;
+    if (!category) return;
+    trackEvent('order_check_back', { category });
+    await persistOrderedRestaurants(replaceCategoryList(restaurantsRef.current, category, before));
   };
 
   const handleSaveSpotEdits = async (
@@ -2011,6 +2108,14 @@ export const App: React.FC = () => {
               setIsEatTogetherOpen(true);
             }}
             onExit={exitSharedListView}
+            onBackToFriends={
+              sharedListFromFriends && sharedListFromFriends === (sharedList.ownerUid || sharedList.id)
+                ? () => {
+                    exitSharedListView();
+                    setIsFriendsOpen(true);
+                  }
+                : undefined
+            }
             onOpenFollowList={(title, users) => setFollowListDialog({ isOpen: true, title, users })}
           />
         )}
@@ -2492,6 +2597,12 @@ export const App: React.FC = () => {
             setIsAddModalOpen(false);
             setReRankingEntry(null);
             setRankingBookmark(null);
+            setRatingResume(null);
+            returnToDetail();
+          }}
+          backLabel={detailReturnRef.current ? 'Details' : undefined}
+          onCloseAll={() => {
+            detailReturnRef.current = null;
           }}
           existingRestaurants={restaurants}
           defaultCategory={selectedCategory}
@@ -2499,6 +2610,7 @@ export const App: React.FC = () => {
           bookmarkedPlaceIds={myBookmarkedPlaceIds}
           friendLists={friendLists}
           reRankingEntry={reRankingEntry}
+          resume={ratingResume}
           defaultCity={defaultCity}
           linearRatingScale={linearRatingScale}
           userLocation={useCurrentLocation ? userLocation : null}
@@ -2517,6 +2629,7 @@ export const App: React.FC = () => {
           isOpen={isOrderCheckOpen}
           list={selectedCategoryList}
           onAnswer={handleOrderCheckAnswer}
+          onRestore={handleOrderCheckRestore}
           onClose={() => setIsOrderCheckOpen(false)}
         />
       </MountWhenOpened>
@@ -2528,10 +2641,14 @@ export const App: React.FC = () => {
           onClose={() => {
             setIsSxSOpen(false);
             setPendingPlacement(null);
+            setSxsResume(null);
+            detailReturnRef.current = null;
           }}
           existingRestaurants={restaurants}
           pendingPlacement={pendingPlacement}
           onFinishPlacement={handleFinishPlacement}
+          onBackToRating={pendingPlacement ? () => backToRating(pendingPlacement) : undefined}
+          resumeState={sxsResume}
         />
       </MountWhenOpened>
 
@@ -2560,6 +2677,7 @@ export const App: React.FC = () => {
               ? (spot: RestaurantEntry) => {
                   trackEvent('rank_from_friend_list', { category: spot.category });
                   setRankingBookmark(null);
+                  detailReturnRef.current = spot;
                   openRankFor(spot);
                 }
               : undefined
@@ -2570,17 +2688,24 @@ export const App: React.FC = () => {
           }}
           myRankings={myRankingsForDetailSpot}
           onSelectRanking={setActiveDetailSpot}
-          onAddToList={handleAddToList}
+          onAddToList={(spot, category) => {
+            detailReturnRef.current = spot;
+            handleAddToList(spot, category);
+          }}
           onReRank={(spot) => {
             trackEvent('open_rerank_modal', {
               restaurant_name: spot.name,
               category: spot.category,
             });
+            detailReturnRef.current = spot;
             setReRankingEntry(spot);
             setIsAddModalOpen(true);
           }}
           otherLists={isReadOnly || !activeDetailSpot ? [] : moveTargetsFor(activeDetailSpot, restaurants)}
-          onMove={handleMoveSpot}
+          onMove={(spot, category) => {
+            detailReturnRef.current = spot;
+            handleMoveSpot(spot, category);
+          }}
           startMoving={detailStartsMoving}
           onSaveEdits={handleSaveSpotEdits}
           onDelete={handleDeleteRestaurant}
@@ -2599,6 +2724,7 @@ export const App: React.FC = () => {
             alreadyPosted={reviewPrompt.existing?.here ?? false}
             onPost={handlePostReview}
             onSkip={handleSkipReview}
+            onBack={reviewPrompt.undo}
           />
         )}
       </MountWhenOpened>
@@ -2631,6 +2757,7 @@ export const App: React.FC = () => {
           onUnfollowFriend={handleUnfollowFriend}
           onViewFriendList={(friendUid: string) => {
             closeProfile();
+            setSharedListFromFriends(friendUid);
             const found = friends.find((f) => f.uid === friendUid);
             if (found) {
               handleSelectFriendToView(found);
@@ -2643,6 +2770,7 @@ export const App: React.FC = () => {
           }}
           onOpenBlendWithFriend={(friendUid: string) => {
             setEatTogetherFriendUid(friendUid);
+            setEatTogetherFromFriends(true);
             setIsEatTogetherOpen(true);
           }}
           onPublishMyProfile={() => handlePublishShareLink()}
@@ -2653,7 +2781,20 @@ export const App: React.FC = () => {
       <MountWhenOpened open={isEatTogetherOpen}>
         <EatTogetherModal
           isOpen={isEatTogetherOpen}
-          onClose={() => setIsEatTogetherOpen(false)}
+          onClose={() => {
+            setIsEatTogetherOpen(false);
+            setEatTogetherFromFriends(false);
+          }}
+          onBack={
+            eatTogetherFromFriends
+              ? () => {
+                  setIsEatTogetherOpen(false);
+                  setEatTogetherFromFriends(false);
+                  setIsFriendsOpen(true);
+                }
+              : undefined
+          }
+          backLabel="Friends"
           myRestaurants={restaurants}
           myBookmarks={bookmarks}
           friends={friends}
@@ -2760,10 +2901,12 @@ export const App: React.FC = () => {
           onReplayTour={() => {
             trackEvent('onboarding_replay', { source: 'settings' });
             closeSettings();
+            settingsReturnRef.current = 'tour';
             openTour();
           }}
           onOpenBeliImport={() => {
             closeSettings();
+            settingsReturnRef.current = 'beli';
             openBeliImport();
           }}
           beliImportStatus={
@@ -2796,7 +2939,13 @@ export const App: React.FC = () => {
       {isTourOpen && (
         <Suspense fallback={null}>
           <OnboardingTour
-            onClose={() => setIsTourOpen(false)}
+            onClose={(exit) => {
+              setIsTourOpen(false);
+              // Replayed from Settings and left without starting anything: back to Settings
+              const fromSettings = settingsReturnRef.current === 'tour';
+              settingsReturnRef.current = null;
+              if (fromSettings && exit !== 'add_first' && exit !== 'beli_import' && exit !== 'sign_in') openSettings();
+            }}
             onAddFirst={() => {
               setReRankingEntry(null);
               setRankingBookmark(null);
@@ -2817,8 +2966,12 @@ export const App: React.FC = () => {
             restaurants={restaurants}
             bookmarks={bookmarks}
             linearRatingScale={linearRatingScale}
-            onImport={handleBeliImport}
+            onImport={(...args: Parameters<typeof handleBeliImport>) => {
+              settingsReturnRef.current = null;
+              return handleBeliImport(...args);
+            }}
             onSeeList={(category) => {
+              settingsReturnRef.current = null;
               setSelectedCategory(category);
               setActiveTab('ranked');
             }}
@@ -2826,6 +2979,8 @@ export const App: React.FC = () => {
             username={beliStatus.username ?? ''}
             onUsername={(username) => updateBeliStatus({ username })}
             onAsked={() => {
+              // Done here (not backing out): don't reopen Settings
+              settingsReturnRef.current = null;
               trackEvent('beli_import_asked');
               updateBeliStatus({ askedAt: Date.now() });
             }}
