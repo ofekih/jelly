@@ -3,7 +3,7 @@ import { ArrowRight, ChevronLeft, LogIn, Plus } from 'lucide-react';
 import { trackEvent } from '../../firebase';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 import { SpectrumExplorer } from '../../about/demos/SpectrumExplorer';
-import { DifferentVisual, FreeVisual, FriendsVisual, StartVisual, SxSVisual, WelcomeVisual } from './visuals';
+import { AiAssistantsVisual, DifferentVisual, FreeVisual, FriendsVisual, StartVisual, SxSVisual, WelcomeVisual } from './visuals';
 import './onboarding.css';
 
 export type OnboardingExit = 'skip' | 'done' | 'add_first' | 'sign_in' | 'beli_import';
@@ -82,6 +82,14 @@ const PAGES: TourPage[] = [
     ),
     glow: '#8b5cf6',
     visual: FriendsVisual,
+  },
+  {
+    id: 'ai',
+    eyebrow: 'Voice & AI',
+    title: 'Talk to your lists',
+    body: 'Connect jelly to Gemini or Claude to rank places by voice after dinner, get picks for you, or plan where to go with friends.',
+    glow: '#6366f1',
+    visual: AiAssistantsVisual,
   },
   {
     id: 'different',
@@ -241,7 +249,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ onClose, onAddFi
       aria-modal="true"
       aria-label="Welcome to jelly"
       tabIndex={-1}
-      className="tour-fade fixed inset-0 z-[60] flex flex-col overflow-hidden bg-zinc-50 text-zinc-900 outline-none dark:bg-zinc-950 dark:text-zinc-100"
+      className="tour-fade fixed inset-0 z-[60] flex flex-col overflow-clip bg-zinc-50 text-zinc-900 outline-none dark:bg-zinc-950 dark:text-zinc-100"
     >
       {/* Glow that shifts colour with the page */}
       <div
@@ -266,7 +274,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ onClose, onAddFi
 
       {/* Pages */}
       <div
-        className="relative min-h-0 flex-1 touch-pan-y select-none"
+        className="relative min-h-0 flex-1 overflow-x-clip touch-pan-y select-none"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}

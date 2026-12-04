@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Layers, Scale, ShieldCheck, Swords, Users } from 'lucide-react';
+import { Check, Layers, Mic, Scale, ShieldCheck, Sparkles, Swords, Users } from 'lucide-react';
 import { JellyBeanIcon } from '../JellyBeanIcon';
 import { buildList, scoredEntries } from '../../about/sample';
 import { TASTE_MINE, TASTE_PRESETS, TASTE_SPOTS, TasteScatter } from '../../about/demos/TasteScatter';
@@ -342,7 +342,133 @@ export const FriendsVisual: React.FC<VisualProps> = ({ active }) => {
 };
 
 // ---------------------------------------------------------------------------------------------
-// 5. How jelly is different
+// 5. Voice & AI: conversational voice ranking placing Kiku Ramen into the tour's list
+
+const AI_PHASES = [
+  { id: 'voice', short: '1 · Voice', label: '1 · Tell it how it was' },
+  { id: 'sxs', short: '2 · Quick pick', label: '2 · Quick pick' },
+  { id: 'placed', short: '3 · Ranked', label: '3 · Ranked & saved' },
+] as const;
+
+export const AiAssistantsVisual: React.FC<VisualProps> = ({ active }) => {
+  const [phaseIdx, setPhaseIdx] = useState(0);
+  const next = React.useCallback(() => setPhaseIdx((p) => (p + 1) % AI_PHASES.length), []);
+  useTicker(active, 2900, next);
+
+  const currentPhase = AI_PHASES[phaseIdx];
+  const phase = currentPhase.id;
+
+  return (
+    <div className="w-full max-w-sm space-y-3">
+      <div {...rise(active, 0)}>
+        <div
+          data-no-swipe
+          className="rounded-3xl border border-zinc-200/80 bg-white/90 p-3.5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/80"
+        >
+          <div className="mb-3 flex items-center justify-between gap-2 border-b border-zinc-100 pb-2 dark:border-zinc-800">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-jade-100 text-jade-700 dark:bg-jade-900/70 dark:text-jade-300">
+                <Mic className="h-3.5 w-3.5" />
+              </span>
+              <span className="truncate font-display text-[13px] font-bold text-zinc-900 dark:text-zinc-100">
+                Gemini · Voice chat
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[11px] font-semibold text-jade-700 dark:text-jade-300">
+                {currentPhase.short}
+              </span>
+              <div className="flex items-center">
+                {AI_PHASES.map((p, i) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setPhaseIdx(i)}
+                    aria-label={p.label}
+                    className="grid h-6 place-items-center px-1 cursor-pointer"
+                  >
+                    <span
+                      className={`block h-1.5 rounded-full transition-all ${
+                        i === phaseIdx
+                          ? 'w-5 bg-jade-600 dark:bg-jade-400'
+                          : 'w-1.5 bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-700 dark:hover:bg-zinc-600'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div key={phase} className="tour-fade flex min-h-[158px] flex-col justify-center gap-2.5">
+            {phase === 'voice' && (
+              <>
+                <div className="self-end max-w-[90%] rounded-2xl rounded-br-sm bg-jade-600 px-3.5 py-2.5 text-left text-[12.5px] leading-snug text-white dark:bg-jade-500 dark:text-jade-950">
+                  “Just had ramen at Kiku Ramen – broth was unreal, noodles a tiny bit soft.”
+                </div>
+                <div className="self-start max-w-[90%] rounded-2xl rounded-bl-sm border border-zinc-200/80 bg-zinc-50 px-3.5 py-2 text-left text-[12px] leading-snug text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
+                  Matched <b className="text-zinc-900 dark:text-zinc-100">Kiku Ramen</b> nearby and saved your broth note.
+                </div>
+              </>
+            )}
+
+            {phase === 'sxs' && (
+              <>
+                <div className="self-start max-w-[92%] rounded-2xl rounded-bl-sm border border-zinc-200/80 bg-zinc-50 px-3.5 py-2.5 text-left text-[12.5px] leading-snug text-zinc-700 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-200">
+                  “Sounds like you really liked it! Did you prefer <b className="text-zinc-900 dark:text-zinc-100">Kiku Ramen</b> or{' '}
+                  <b className="text-zinc-900 dark:text-zinc-100">Tsuru Udon</b>?”
+                </div>
+                <div className="self-end max-w-[85%] rounded-2xl rounded-br-sm bg-jade-600 px-3.5 py-2 text-left text-[12.5px] leading-snug text-white dark:bg-jade-500 dark:text-jade-950">
+                  “Definitely Kiku Ramen.”
+                </div>
+              </>
+            )}
+
+            {phase === 'placed' && (
+              <div className="space-y-2 rounded-2xl border border-jade-400/50 bg-jade-50/70 p-3 text-left dark:border-jade-700/70 dark:bg-jade-950/40">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10.5px] font-bold uppercase tracking-wider text-jade-700 dark:text-jade-300">
+                      Placed #4 · Restaurants
+                    </div>
+                    <div className="truncate font-display text-[15px] font-extrabold text-zinc-900 dark:text-zinc-100">
+                      {NEW_NAME}
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-xl bg-jade-600 px-2.5 py-1 font-display text-[14px] font-extrabold tabular-nums text-white dark:bg-jade-500 dark:text-jade-950">
+                    8.4
+                  </span>
+                </div>
+                <div className="border-t border-jade-500/20 pt-2 text-[11.5px] text-zinc-600 dark:text-zinc-300">
+                  Between <b className="text-zinc-900 dark:text-zinc-100">#3 Smoke &amp; Ember</b> and{' '}
+                  <b className="text-zinc-900 dark:text-zinc-100">#5 Tsuru Udon</b>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10.5px] font-semibold">
+                  <span className="rounded-md bg-white/90 px-2 py-0.5 text-zinc-700 ring-1 ring-zinc-200/80 dark:bg-zinc-900/80 dark:text-zinc-300 dark:ring-zinc-700">
+                    Note saved: Pork broth
+                  </span>
+                  <span className="rounded-md bg-white/90 px-2 py-0.5 text-jade-700 ring-1 ring-jade-300/70 dark:bg-zinc-900/80 dark:text-jade-300 dark:ring-jade-800">
+                    Post review?
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div {...rise(active, 160)}>
+        <div className="flex items-center justify-center gap-1.5 text-[11.5px] font-semibold text-zinc-500 dark:text-zinc-400">
+          <Sparkles className="h-3.5 w-3.5 text-jade-600 dark:text-jade-400" />
+          Works with Gemini · Claude · ChatGPT
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------------------------
+// 6. How jelly is different
 
 const DIFFERENCES = [
   {

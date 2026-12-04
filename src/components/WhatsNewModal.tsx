@@ -1,15 +1,16 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
+import { ArrowRight, Sparkles } from 'lucide-react';
 import { CHANGELOG, displayVersion, formatReleaseDate } from '../lib/changelog';
 import { Sheet, SheetHeader } from './Sheet';
 
 interface WhatsNewModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenConnectedApps?: () => void;
 }
 
 /** Release notes, newest first (from `lib/changelog`). */
-export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ isOpen, onClose }) => {
+export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ isOpen, onClose, onOpenConnectedApps }) => {
   if (!isOpen) return null;
 
   return (
@@ -50,6 +51,16 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ isOpen, onClose })
                     </li>
                   ))}
                 </ul>
+                {entry.version === '4.9.0' && onOpenConnectedApps && (
+                  <button
+                    type="button"
+                    onClick={onOpenConnectedApps}
+                    className="mt-1 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <span>Set up Gemini or Claude</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </section>
             ))}
           </div>

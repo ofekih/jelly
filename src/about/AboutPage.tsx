@@ -1,6 +1,7 @@
-import React from 'react';
-import { ArrowLeft, ArrowRight, MessageCircleHeart, Scale, Sparkles, Swords } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, MessageCircleHeart, Scale, Sparkles, Swords } from 'lucide-react';
 import { JellyBeanIcon } from '../components/JellyBeanIcon';
+import { AI_CLIENT_GUIDES, AI_TRY_PROMPTS, MCP_SERVER_URL, buildCursorInstallHref, type AiClientId } from '../lib/mcpGuide';
 import { RATING_TIERS } from '../lib/ratingTiers';
 import { CATEGORY_EMOJI, CATEGORY_LABEL, GROUP_CATEGORIES } from '../types';
 import { BucketsDemo } from './demos/BucketsDemo';
@@ -17,6 +18,7 @@ const TOC = [
   { id: 'sxs', label: 'Side-by-side' },
   { id: 'score', label: 'The score' },
   { id: 'friends', label: 'Taste match' },
+  { id: 'ai', label: 'Gemini & Claude' },
   { id: 'name', label: 'The name' },
   { id: 'us', label: 'Who we are' },
   { id: 'free', label: 'Why it’s free' },
@@ -59,6 +61,116 @@ const A: React.FC<{ href: string; children: React.ReactNode }> = ({ href, childr
     {children}
   </a>
 );
+
+const AboutAiSetupCard: React.FC = () => {
+  const [selectedApp, setSelectedApp] = useState<AiClientId>('gemini');
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedPromptIdx, setCopiedPromptIdx] = useState<number | null>(null);
+  const activeGuide = AI_CLIENT_GUIDES.find((g) => g.id === selectedApp) ?? AI_CLIENT_GUIDES[0];
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(MCP_SERVER_URL);
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 1800);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleCopyPrompt = async (prompt: string, idx: number) => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopiedPromptIdx(idx);
+      setTimeout(() => setCopiedPromptIdx((cur) => (cur === idx ? null : cur)), 1600);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  return (
+    <div className="rounded-3xl border border-zinc-200/80 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 space-y-4">
+      <div className="space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          1. Copy your jelly link
+        </div>
+        <div className="flex items-center gap-2">
+          <code className="flex-1 min-w-0 truncate rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200">
+            {MCP_SERVER_URL}
+          </code>
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-jade-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-jade-700 dark:bg-jade-500 dark:text-jade-950 cursor-pointer"
+          >
+            {copiedUrl ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copiedUrl ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          2. Add it to your assistant
+        </div>
+        <div className="grid grid-cols-4 gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800">
+          {AI_CLIENT_GUIDES.map((guide) => (
+            <button
+              key={guide.id}
+              type="button"
+              onClick={() => setSelectedApp(guide.id)}
+              className={`rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                guide.id === selectedApp
+                  ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-900 dark:text-zinc-100'
+                  : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
+              }`}
+            >
+              {guide.label}
+            </button>
+          ))}
+        </div>
+        <ol className="list-decimal space-y-1.5 pl-4 text-sm text-zinc-600 dark:text-zinc-300">
+          {activeGuide.steps.map((step, i) => (
+            <li key={i}>
+              {step.before}
+              <b className="font-semibold text-zinc-900 dark:text-zinc-100">{step.highlight}</b>
+              {step.after}
+            </li>
+          ))}
+        </ol>
+        {selectedApp === 'cursor' && (
+          <a
+            href={buildCursorInstallHref(MCP_SERVER_URL)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-jade-300 bg-white px-4 py-2 text-xs font-semibold text-jade-700 hover:border-jade-500 dark:border-jade-800 dark:bg-zinc-950 dark:text-jade-300"
+          >
+            One-click install in Cursor <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        )}
+      </div>
+
+      <div className="border-t border-zinc-100 pt-3 dark:border-zinc-800">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+          Try saying
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {AI_TRY_PROMPTS.map((prompt, idx) => (
+            <button
+              key={prompt}
+              type="button"
+              onClick={() => void handleCopyPrompt(prompt, idx)}
+              className="inline-flex items-center gap-1.5 rounded-2xl sm:rounded-full text-left border border-zinc-200/80 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-700 hover:border-jade-400 hover:text-jade-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:border-jade-600 dark:hover:text-jade-300 transition-colors cursor-pointer"
+            >
+              <span>“{prompt}”</span>
+              <span className="shrink-0 text-[11px] font-semibold text-zinc-400">
+                {copiedPromptIdx === idx ? 'Copied' : 'Copy'}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export const AboutPage: React.FC = () => (
   <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
@@ -439,6 +551,29 @@ export const AboutPage: React.FC = () => (
             <Tex>{String.raw`\alpha = \tfrac{W}{W + 0.35}`}</Tex>, where <Tex>{String.raw`W = \sum_u w_u`}</Tex>: the more
             evidence from other people, the less the prior matters. Cuisine nudges are damped the same way,{' '}
             <Tex>{String.raw`\tfrac{n_c}{n_c + 2}`}</Tex>, so one great sushi dinner doesn't decide every sushi place.
+          </p>
+        </Nerd>
+      </Section>
+
+      <Section id="ai" eyebrow="Voice & AI" title="Talk to your lists in Gemini or Claude">
+        <p>
+          Connect jelly to Gemini, Claude, or ChatGPT to talk to your lists. Walk out of a restaurant, tell your
+          assistant what you thought by voice, answer a couple of side-by-side picks, and it will rank the spot using
+          jelly’s calibrated verbal scale—never naive “9/10” numbers—save your favourite dishes, and offer to post a
+          review.
+        </p>
+        <AboutAiSetupCard />
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Choose Read &amp; Write (recommended) or Read-only when signing in, and disconnect anytime in{' '}
+          <b>Profile › Use with Gemini &amp; Claude</b>.
+        </p>
+        <Nerd>
+          <p>
+            jelly hosts a stateless remote <b>Model Context Protocol (MCP)</b> server at{' '}
+            <code className="font-mono text-xs">{MCP_SERVER_URL}</code> protected by <b>OAuth 2.1</b> (PKCE S256,
+            Dynamic Client Registration, and Client ID Metadata Documents). It also works with Cursor and any other
+            MCP-compatible client. During ranking, the server never exposes raw numeric label-to-score boundaries—only
+            jelly’s 20 verbal vibe bands—so assistants calibrate against real sentiment rather than human 1–10 numbers.
           </p>
         </Nerd>
       </Section>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, Download, FileUp, LogOut, MapPin, MessageCircleHeart, CirclePlay, Navigation, Plug, Sparkles, Undo2 } from 'lucide-react';
+import { AudioLines, ChevronRight, Download, FileUp, LogOut, MapPin, MessageCircleHeart, CirclePlay, Navigation, Sparkles, Undo2 } from 'lucide-react';
 import { CURRENT_VERSION, displayVersion } from '../lib/changelog';
 import { spectrumGradient, spectrumRatingToPct } from '../lib/rankingEngine';
 import { RATING_TIERS } from '../lib/ratingTiers';
@@ -245,6 +245,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             )}
 
+            {onOpenConnectedApps && (
+              <button
+                type="button"
+                onClick={onOpenConnectedApps}
+                className="w-full pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs text-left group cursor-pointer"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <AudioLines className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span className="min-w-0">
+                    <span className="block font-medium text-zinc-700 dark:text-zinc-300 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                      Use with Gemini &amp; Claude
+                    </span>
+                    <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">
+                      Rank by voice &amp; plan in chat
+                    </span>
+                  </span>
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenWhatsNew}
@@ -276,26 +297,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
             </button>
-            {onOpenConnectedApps && (
-              <button
-                type="button"
-                onClick={onOpenConnectedApps}
-                className="w-full pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs text-left group"
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <Plug className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span className="min-w-0">
-                    <span className="block font-medium text-zinc-700 dark:text-zinc-300 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                      Connected AI apps
-                    </span>
-                    <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Claude, Gemini &amp; MCP
-                    </span>
-                  </span>
-                </span>
-                <ChevronRight className="w-3.5 h-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
-              </button>
-            )}
             {onOpenFeedback && (
               <button
                 type="button"

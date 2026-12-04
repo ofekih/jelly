@@ -116,6 +116,10 @@ restaurants, places, movies, TV shows, books and games. Live at https://eatwithj
   inflate them; the goal is to push users to use the whole scale.
 - **Mobile is first-class**: verify touch drag (dnd-kit sensors), autocomplete scroll position,
   Web Share API (`navigator.share`) and layout on iOS/Android, not just desktop.
+- **UI mocks & UX review**: whenever mocking or previewing UI changes, render the real React
+  components against `npm run dev:emu` (never hand-coded HTML approximations), capture both mobile
+  (`390×844`) and laptop (`1280×800`) screenshots, and run at least two rounds of visual UX
+  critique with an independent reviewer subagent before presenting the renders to the user.
 - **Destructive actions** (delete spot/bookmark/friend) always go through `ConfirmModal`.
 - **Brand assets**: the jelly beans logo comes from `public/jelly-icon-512.png`; the beans are not tilted. Never use the uncropped artwork (small beans in a big dark frame) anywhere.
 - **Link previews**: messaging apps read `og:*` tags themselves, so `og:image` must be an absolute URL. Keep `index.html`'s `<!-- share-meta -->` block: `sharePage` replaces it for share links. The Share modal's card share sends the image alone (apps given an image plus text often keep only the text) and is drawn when the sheet opens, since iOS only opens the share sheet straight from a tap.

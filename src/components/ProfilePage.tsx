@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  AudioLines,
   ChevronRight,
   CirclePlay,
   Info,
@@ -51,6 +52,7 @@ interface ProfilePageProps {
   onSelectGroup: (group: SpotGroup) => void;
   onOpenShare: () => void;
   onOpenFriends: () => void;
+  onOpenConnectedApps?: () => void;
   onOpenSettings: () => void;
   onOpenWhatsNew: () => void;
   onOpenFollowList: (title: string, users: SharedListPayload[]) => void;
@@ -116,6 +118,7 @@ const ProfileScreen: React.FC<ProfilePageProps & { visible: boolean }> = ({
   onSelectGroup,
   onOpenShare,
   onOpenFriends,
+  onOpenConnectedApps,
   onOpenSettings,
   onOpenWhatsNew,
   onOpenFollowList,
@@ -335,6 +338,14 @@ const ProfileScreen: React.FC<ProfilePageProps & { visible: boolean }> = ({
                   ) : undefined
                 }
               />
+              {onOpenConnectedApps && (
+                <Row
+                  icon={<AudioLines className="w-4 h-4" />}
+                  tint="bg-emerald-500"
+                  label="Use with Gemini & Claude"
+                  onClick={onOpenConnectedApps}
+                />
+              )}
             </RowGroup>
 
             <RowGroup>

@@ -19,11 +19,11 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '4.9.0',
     date: '2026-12-04',
-    title: 'Connect Claude & Gemini',
+    title: 'Use with Gemini & Claude',
     highlights: [
-      'Use jelly with Claude, Gemini, and other AI assistants—browse your ranked lists, want-to-try spots, recommendations, and friend blends right in chat',
-      'Choose Read-only or Read & Write access when connecting so an assistant can also save bookmarks, update notes, post reviews, or walk through Side-by-Side rankings',
-      'Copy the server link and view or revoke connected AI apps anytime in Settings → Connected AI apps',
+      'Rank spots by voice right after dinner – tell Gemini or Claude what you thought, answer a couple side-by-side picks, and save notes or a public review',
+      'Ask your lists anything in chat: browse rankings, want-to-try spots, recommendations for you, or plan where to go with friends',
+      'Set up or revoke connected assistants anytime in Profile › Use with Gemini & Claude (or in Settings)',
     ],
   },
   {

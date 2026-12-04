@@ -2897,7 +2897,10 @@ export const App: React.FC = () => {
           onExport={handleExportJson}
           hasUnseenChangelog={hasUnseenChangelog}
           onOpenWhatsNew={openWhatsNew}
-          onOpenConnectedApps={user ? () => setIsConnectedAppsOpen(true) : undefined}
+          onOpenConnectedApps={() => {
+            closeSettings();
+            setIsConnectedAppsOpen(true);
+          }}
           onOpenFeedback={openFeedback}
           email={user ? user.email : undefined}
           onSignOut={requestSignOut}
@@ -2992,11 +2995,23 @@ export const App: React.FC = () => {
       )}
 
       <MountWhenOpened open={isWhatsNewOpen}>
-        <WhatsNewModal isOpen={isWhatsNewOpen} onClose={() => setIsWhatsNewOpen(false)} />
+        <WhatsNewModal
+          isOpen={isWhatsNewOpen}
+          onClose={() => setIsWhatsNewOpen(false)}
+          onOpenConnectedApps={() => {
+            setIsWhatsNewOpen(false);
+            setIsConnectedAppsOpen(true);
+          }}
+        />
       </MountWhenOpened>
 
       <MountWhenOpened open={isConnectedAppsOpen}>
-        <ConnectedAppsModal isOpen={isConnectedAppsOpen} onClose={() => setIsConnectedAppsOpen(false)} />
+        <ConnectedAppsModal
+          isOpen={isConnectedAppsOpen}
+          onClose={() => setIsConnectedAppsOpen(false)}
+          isSignedIn={Boolean(user)}
+          onSignIn={handleGoogleSignIn}
+        />
       </MountWhenOpened>
 
       <ProfilePage
@@ -3021,6 +3036,7 @@ export const App: React.FC = () => {
         }}
         onOpenShare={openShare}
         onOpenFriends={openFriends}
+        onOpenConnectedApps={() => setIsConnectedAppsOpen(true)}
         onOpenSettings={openSettings}
         onOpenWhatsNew={openWhatsNew}
         onOpenFeedback={openFeedback}

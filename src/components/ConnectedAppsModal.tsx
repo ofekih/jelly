@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Plug, Trash2 } from 'lucide-react';
-import { auth } from '../firebase';
+import { AudioLines, Check, ChevronDown, Copy, ExternalLink, LogIn, Trash2 } from 'lucide-react';
+import { auth, IS_EMULATOR } from '../firebase';
+import {
+  AI_CLIENT_GUIDES,
+  AI_TRY_PROMPTS,
+  MCP_SERVER_URL,
+  buildCursorInstallHref,
+  type AiClientId,
+} from '../lib/mcpGuide';
 import { ConfirmModal } from './ConfirmModal';
 import { Sheet, SheetHeader } from './Sheet';
 
@@ -17,6 +24,8 @@ interface ConnectedAppGrant {
 interface ConnectedAppsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  isSignedIn: boolean;
+  onSignIn?: () => void;
 }
 
 function formatShortDate(ms: number): string {
@@ -28,15 +37,26 @@ function formatShortDate(ms: number): string {
   }
 }
 
-export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({ isOpen, onClose }) => {
+export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({
+  isOpen,
+  onClose,
+  isSignedIn,
+  onSignIn,
+}) => {
   const [clients, setClients] = useState<ConnectedAppGrant[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [selectedApp, setSelectedApp] = useState<AiClientId>('gemini');
+  const [setupExpanded, setSetupExpanded] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedPromptIdx, setCopiedPromptIdx] = useState<number | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<ConnectedAppGrant | null>(null);
   const [revoking, setRevoking] = useState(false);
 
-  const serverUrl = `${window.location.origin}/mcp`;
+  const serverUrl = MCP_SERVER_URL;
+  const activeGuide = AI_CLIENT_GUIDES.find((g) => g.id === selectedApp) ?? AI_CLIENT_GUIDES[0];
+  const hasConnected = isSignedIn && clients.length > 0;
+  const showSetup = !hasConnected || setupExpanded;
 
   const loadClients = useCallback(async () => {
     const user = auth.currentUser;
@@ -48,25 +68,50 @@ export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({ isOpen, 
       const res = await fetch('/mcp/clients', {
         headers: { Authorization: `Bearer ${token}` },
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        if (IS_EMULATOR) {
+          setClients([]);
+          return;
+        }
+        throw new Error('Could not load connected AI apps.');
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not load connected AI apps.');
       setClients(Array.isArray(data.clients) ? data.clients : []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load connected AI apps.');
+      if (IS_EMULATOR) {
+        setClients([]);
+      } else {
+        setError(err instanceof Error ? err.message : 'Could not load connected AI apps.');
+      }
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (isOpen) void loadClients();
-  }, [isOpen, loadClients]);
+    if (isOpen) {
+      setSetupExpanded(false);
+      if (isSignedIn) void loadClients();
+    }
+  }, [isOpen, isSignedIn, loadClients]);
 
   const handleCopyUrl = async () => {
     try {
       await navigator.clipboard.writeText(serverUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 1800);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleCopyPrompt = async (prompt: string, index: number) => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopiedPromptIdx(index);
+      setTimeout(() => setCopiedPromptIdx((cur) => (cur === index ? null : cur)), 1600);
     } catch {
       // Ignore clipboard failures
     }
@@ -98,51 +143,41 @@ export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({ isOpen, 
 
   return (
     <>
-      <Sheet onClose={onClose} maxWidthClassName="max-w-sm" maxHeightClassName="max-h-[88vh]">
+      <Sheet onClose={onClose} maxWidthClassName="max-w-md sm:max-w-lg" maxHeightClassName="max-h-[88vh]">
         {(scrollContainerRef) => (
           <>
             <SheetHeader
-              icon={<Plug className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />}
-              title="Connected AI apps"
+              icon={<AudioLines className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />}
+              title="Use with Gemini & Claude"
               onClose={onClose}
             />
-            <div ref={scrollContainerRef} className="p-5 space-y-4 overflow-y-auto flex-1">
-              <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/70 dark:border-zinc-800 space-y-2">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                  MCP server URL
-                </div>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 min-w-0 text-[11px] font-mono bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700 rounded-xl px-2.5 py-2 text-zinc-800 dark:text-zinc-200 truncate">
-                    {serverUrl}
-                  </code>
+            <div ref={scrollContainerRef} className="p-4 sm:p-5 space-y-3 sm:space-y-4 overflow-y-auto flex-1">
+              <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                Rank places by voice after dinner, get recommendations from your lists, or plan where to go with friends right inside chat.
+              </p>
+
+              {!isSignedIn && onSignIn && (
+                <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 flex items-center justify-between gap-3">
+                  <p className="text-xs text-emerald-900 dark:text-emerald-200 leading-snug">
+                    Sign in with Google first so your assistant can link to your jelly account.
+                  </p>
                   <button
                     type="button"
-                    onClick={() => void handleCopyUrl()}
-                    className="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                    onClick={onSignIn}
+                    className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
                   >
-                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Sign in</span>
                   </button>
                 </div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                  Paste this URL into Claude, Gemini, ChatGPT, or another MCP client to connect your jelly lists.
-                </p>
-              </div>
+              )}
 
-              <div className="space-y-2">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                  Authorized apps
-                </div>
-
-                {loading ? (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 py-4 text-center">Loading...</p>
-                ) : error ? (
-                  <p className="text-xs text-rose-600 dark:text-rose-400 py-2">{error}</p>
-                ) : clients.length === 0 ? (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 py-4 text-center leading-relaxed">
-                    No AI apps connected yet.
-                  </p>
-                ) : (
+              {/* Active connections surfaced first for returning users */}
+              {hasConnected && (
+                <div className="space-y-2">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Connected apps
+                  </div>
                   <div className="space-y-2">
                     {clients.map((client) => (
                       <div
@@ -155,10 +190,10 @@ export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({ isOpen, 
                               {client.clientName}
                             </span>
                             <span
-                              className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wide shrink-0 ${
+                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide shrink-0 ${
                                 client.canWrite
-                                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-zinc-200/80 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300'
                               }`}
                             >
                               {client.canWrite ? 'Read & Write' : 'Read-only'}
@@ -173,16 +208,132 @@ export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({ isOpen, 
                         <button
                           type="button"
                           onClick={() => setRevokeTarget(client)}
-                          className="p-2 rounded-xl text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
+                          className="p-2.5 rounded-xl text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
                           aria-label={`Revoke ${client.clientName}`}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     ))}
                   </div>
-                )}
+                </div>
+              )}
+
+              {/* Collapsible toggle when already connected */}
+              {hasConnected && (
+                <button
+                  type="button"
+                  onClick={() => setSetupExpanded((v) => !v)}
+                  aria-expanded={setupExpanded}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/70 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 flex items-center justify-between gap-2 text-xs font-semibold text-zinc-800 dark:text-zinc-100 transition-colors cursor-pointer"
+                >
+                  <span>Connect another assistant</span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-zinc-400 transition-transform ${setupExpanded ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              )}
+
+              {showSetup && (
+                <div className="space-y-3">
+                  {/* Step 1: Copy URL */}
+                  <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/70 dark:border-zinc-800 space-y-2">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                      1. Copy your jelly link
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 min-w-0 text-xs font-mono bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700 rounded-xl px-2.5 py-2 text-zinc-800 dark:text-zinc-200 truncate">
+                        {serverUrl}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyUrl()}
+                        className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                      >
+                        {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedUrl ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Step 2: Per-app setup tabs */}
+                  <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/70 dark:border-zinc-800 space-y-2.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                      2. Add it in your assistant
+                    </div>
+                    <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900">
+                      {AI_CLIENT_GUIDES.map((guide) => {
+                        const active = guide.id === selectedApp;
+                        return (
+                          <button
+                            key={guide.id}
+                            type="button"
+                            onClick={() => setSelectedApp(guide.id)}
+                            className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                              active
+                                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs'
+                                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                            }`}
+                          >
+                            {guide.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <ol className="space-y-1.5 pl-4 list-decimal text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                      {activeGuide.steps.map((step, i) => (
+                        <li key={i}>
+                          {step.before}
+                          <strong className="font-semibold text-zinc-900 dark:text-zinc-100">{step.highlight}</strong>
+                          {step.after}
+                        </li>
+                      ))}
+                    </ol>
+                    {selectedApp === 'cursor' && (
+                      <a
+                        href={buildCursorInstallHref(serverUrl)}
+                        className="w-full py-2 px-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700 hover:border-emerald-500 dark:hover:border-emerald-500 text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <span>One-click install in Cursor</span>
+                        <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Try saying examples */}
+              <div className="space-y-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  {hasConnected && !setupExpanded ? 'Try saying…' : '3. Try saying…'}
+                </div>
+                <div className="space-y-1.5">
+                  {AI_TRY_PROMPTS.map((prompt, idx) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => void handleCopyPrompt(prompt, idx)}
+                      className="w-full text-left px-3 py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/70 dark:border-zinc-800 hover:border-emerald-500/60 dark:hover:border-emerald-500/60 text-xs text-zinc-700 dark:text-zinc-200 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    >
+                      <span className="leading-snug">“{prompt}”</span>
+                      <span className="text-[11px] font-semibold text-zinc-400 shrink-0">
+                        {copiedPromptIdx === idx ? 'Copied' : 'Copy'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {/* Loading / error / empty state footer when signed in with no connected apps */}
+              {isSignedIn && !hasConnected && (loading || error) && (
+                <div className="pt-1 text-center">
+                  {loading ? (
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">Checking connected apps...</p>
+                  ) : error ? (
+                    <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>
+                  ) : null}
+                </div>
+              )}
             </div>
           </>
         )}
