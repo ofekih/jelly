@@ -171,6 +171,7 @@ const EatTogetherModal = lazyNamed(() => import('./components/EatTogetherModal')
 const ShareModal = lazyNamed(() => import('./components/ShareModal'), 'ShareModal');
 const WhatsNewModal = lazyNamed(() => import('./components/WhatsNewModal'), 'WhatsNewModal');
 const SettingsModal = lazyNamed(() => import('./components/SettingsModal'), 'SettingsModal');
+const ConnectedAppsModal = lazyNamed(() => import('./components/ConnectedAppsModal'), 'ConnectedAppsModal');
 const FollowListModal = lazyNamed(() => import('./components/FollowListModal'), 'FollowListModal');
 // Only new users (or a replay) ever need the welcome tour, so it isn't preloaded
 const OnboardingTour = lazyNamed(() => import('./components/onboarding/OnboardingTour'), 'OnboardingTour');
@@ -178,7 +179,7 @@ const BeliImportFlow = lazyNamed(() => import('./components/beliImport/BeliImpor
 const FeedbackModal = lazyNamed(() => import('./components/FeedbackModal'), 'FeedbackModal');
 const ReviewPromptSheet = lazyNamed(() => import('./components/ReviewPromptSheet'), 'ReviewPromptSheet');
 const PlaceReviews = lazyNamed(() => import('./components/PlaceReviews'), 'PlaceReviews');
-const DEFERRED_SCREENS = [RestaurantMapView, AddAndRateModal, OrderCheckModal, SxSArenaModal, SpotDetailModal, FriendsModal, EatTogetherModal, ShareModal, WhatsNewModal, SettingsModal, FollowListModal, FeedbackModal, ReviewPromptSheet, PlaceReviews];
+const DEFERRED_SCREENS = [RestaurantMapView, AddAndRateModal, OrderCheckModal, SxSArenaModal, SpotDetailModal, FriendsModal, EatTogetherModal, ShareModal, WhatsNewModal, SettingsModal, ConnectedAppsModal, FollowListModal, FeedbackModal, ReviewPromptSheet, PlaceReviews];
 
 /** A local copy that fails to load (corrupt or hand-edited) starts the list empty instead of crashing. */
 function loadStored<T>(load: () => T[]): T[] {
@@ -334,6 +335,7 @@ export const App: React.FC = () => {
   const [isEatTogetherOpen, setIsEatTogetherOpen] = useState(false);
   const [eatTogetherFriendUid, setEatTogetherFriendUid] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isConnectedAppsOpen, setIsConnectedAppsOpen] = useState(false);
   const [isWhatsNewOpen, setIsWhatsNewOpen] = useState(false);
   // Feedback sheet; also opened by `/?feedback=1` (linked from the About page)
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(() => new URL(window.location.href).searchParams.has('feedback'));
@@ -2895,6 +2897,7 @@ export const App: React.FC = () => {
           onExport={handleExportJson}
           hasUnseenChangelog={hasUnseenChangelog}
           onOpenWhatsNew={openWhatsNew}
+          onOpenConnectedApps={user ? () => setIsConnectedAppsOpen(true) : undefined}
           onOpenFeedback={openFeedback}
           email={user ? user.email : undefined}
           onSignOut={requestSignOut}
@@ -2990,6 +2993,10 @@ export const App: React.FC = () => {
 
       <MountWhenOpened open={isWhatsNewOpen}>
         <WhatsNewModal isOpen={isWhatsNewOpen} onClose={() => setIsWhatsNewOpen(false)} />
+      </MountWhenOpened>
+
+      <MountWhenOpened open={isConnectedAppsOpen}>
+        <ConnectedAppsModal isOpen={isConnectedAppsOpen} onClose={() => setIsConnectedAppsOpen(false)} />
       </MountWhenOpened>
 
       <ProfilePage

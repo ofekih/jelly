@@ -11,5 +11,30 @@
     "skipLibCheck": true,
     "sourceMap": true
   },
-  "include": ["src", "../src/lib/tasteModel.ts", "../src/lib/shareCard.ts", "../src/lib/scoreColors.ts", "../src/lib/media.ts", "../src/lib/feedback.ts","../src/types.ts"]
+  "include": [
+    "src",
+    "../src/lib/tasteModel.ts",
+    "../src/lib/shareCard.ts",
+    "../src/lib/scoreColors.ts",
+    "../src/lib/media.ts",
+    "../src/lib/feedback.ts",
+    "../src/lib/stripUndefined.ts",
+    "../src/lib/publicList.ts",
+    "../src/lib/categoryLists.ts",
+    "../src/lib/rankingEngine.ts",
+    "../src/lib/rankingActions.ts",
+    "../src/lib/comparisonHistory.ts",
+    "../src/lib/ratingTiers.ts",
+    "../src/lib/price.ts",
+    "../src/lib/friendsService.ts",
+    "../src/lib/predictions.ts",
+    "../src/lib/spotFilters.ts",
+    "../src/lib/geo.ts",
+    "../src/lib/itemPrices.ts",
+    "../src/lib/groups.ts",
+    "../src/lib/categorizer.ts",
+    "../src/lib/continents.ts",
+    "../src/lib/reviewKeys.ts",
+    "../src/types.ts"
+  ]
 }

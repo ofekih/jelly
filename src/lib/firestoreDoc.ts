@@ -1,9 +1,7 @@
 import { Firestore, WriteBatch, writeBatch } from 'firebase/firestore';
+import { stripUndefined } from './stripUndefined';
 
-/** Firestore rejects `undefined` field values, so drop them before writing a doc. */
-export function stripUndefined<T extends object>(obj: T): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
-}
+export { stripUndefined };
 
 /** Firestore caps a single write batch at 500 operations. */
 const MAX_BATCH_WRITES = 500;

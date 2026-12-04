@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { onDocumentDeleted, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onRequest } from 'firebase-functions/v2/https';
@@ -119,6 +120,7 @@ const googleBooksKey = defineSecret('GOOGLE_BOOKS_API_KEY');
 const bggToken = defineSecret('BGG_API_TOKEN');
 const twitchClientId = defineSecret('TWITCH_CLIENT_ID');
 const twitchClientSecret = defineSecret('TWITCH_CLIENT_SECRET');
+const placesServerApiKey = defineSecret('PLACES_SERVER_API_KEY');
 
 /** Looks up the prices that spots in anyone's lists are waiting on (queued by the triggers above). */
 export const processPriceJobs = onSchedule(
@@ -264,5 +266,64 @@ export const sharePage = onRequest(
       return;
     }
     res.set('Cache-Control', 'public, max-age=0, s-maxage=300').type('html').send(page);
+  }
+);
+
+let mcpAppPromise: Promise<import('express').Express> | null = null;
+
+function getMcpApp(): Promise<import('express').Express> {
+  if (!mcpAppPromise) {
+    mcpAppPromise = (async () => {
+      const [{ createMcpApp }, { createFirestoreBackend }, { createFirestoreOAuthStore }] = await Promise.all([
+        import('./mcp/app'),
+        import('./mcp/firestoreBackend'),
+        import('./mcp/oauthStore'),
+      ]);
+      const db = getFirestore();
+      const auth = getAuth();
+      const getTokensValidAfterMs = async (uid: string): Promise<number> => {
+        const user = await auth.getUser(uid);
+        return user.tokensValidAfterTime ? Date.parse(user.tokensValidAfterTime) || 0 : 0;
+      };
+      return createMcpApp({
+        backend: createFirestoreBackend(db, {
+          tmdbReadToken: () => tmdbReadToken.value(),
+          googleBooksKey: () => googleBooksKey.value(),
+          bggToken: () => bggToken.value(),
+          twitchClientId: () => twitchClientId.value(),
+          twitchClientSecret: () => twitchClientSecret.value(),
+          placesServerApiKey: () => placesServerApiKey.value(),
+        }),
+        oauthStore: createFirestoreOAuthStore(db),
+        verifyFirebaseToken: async (idToken: string) => {
+          const decoded = await auth.verifyIdToken(idToken, true);
+          const tokensValidAfterMs = await getTokensValidAfterMs(decoded.uid);
+          return {
+            uid: decoded.uid,
+            email: decoded.email,
+            name: typeof decoded.name === 'string' ? decoded.name : undefined,
+            tokensValidAfterMs,
+          };
+        },
+        getTokensValidAfterMs,
+      });
+    })();
+  }
+  return mcpAppPromise;
+}
+
+/**
+ * Remote MCP server + OAuth 2.1 endpoints for jelly (`/mcp`, `/mcp/**`, `/.well-known/*`).
+ */
+export const mcp = onRequest(
+  {
+    secrets: [tmdbReadToken, googleBooksKey, bggToken, twitchClientId, twitchClientSecret, placesServerApiKey],
+    memory: '512MiB',
+    maxInstances: 10,
+    timeoutSeconds: 60,
+  },
+  async (req, res) => {
+    const app = await getMcpApp();
+    app(req as any, res as any);
   }
 );

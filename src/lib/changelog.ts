@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '4.9.0',
+    date: '2026-12-04',
+    title: 'Connect Claude & Gemini',
+    highlights: [
+      'Use jelly with Claude, Gemini, and other AI assistants—browse your ranked lists, want-to-try spots, recommendations, and friend blends right in chat',
+      'Choose Read-only or Read & Write access when connecting so an assistant can also save bookmarks, update notes, post reviews, or walk through Side-by-Side rankings',
+      'Copy the server link and view or revoke connected AI apps anytime in Settings → Connected AI apps',
+    ],
+  },
+  {
     version: '4.8.0',
     date: '2026-11-22',
     title: 'Back wherever you need it',

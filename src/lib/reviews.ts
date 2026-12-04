@@ -14,8 +14,8 @@ import {
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { RestaurantEntry, SpotCategory } from '../types';
-import { fetchProfiles, placeStatKey } from './socialService';
+import { cleanReviewText, REVIEW_MAX_LENGTH, reviewKey, reviewKeyForEntry } from './reviewKeys';
+import { fetchProfiles } from './socialService';
 
 /**
  * Public reviews: `placeReviews/{placeId}__{category}/reviews/{uid}`, one per person per spot per
@@ -32,7 +32,7 @@ import { fetchProfiles, placeStatKey } from './socialService';
  * review's `up` / `down` from them.
  */
 
-export const REVIEW_MAX_LENGTH = 2000;
+export { cleanReviewText, REVIEW_MAX_LENGTH, reviewKey, reviewKeyForEntry };
 /** Reviews read per spot (newest first); your own is always fetched on top of these. */
 export const REVIEW_PAGE_SIZE = 20;
 
@@ -54,26 +54,6 @@ export interface ReviewAuthor {
   name: string;
   handle?: string;
   photoURL?: string;
-}
-
-/** The review doc key for a spot, or null when it can't have public reviews (manual spots). */
-export function reviewKey(placeId: string | undefined, category: SpotCategory | undefined): string | null {
-  return placeStatKey(placeId, category);
-}
-
-/**
- * The key for one of your own entries, only when the entry lives at that key too (the rules
- * check `users/{uid}/restaurants/{key}` exists).
- */
-export function reviewKeyForEntry(entry: Pick<RestaurantEntry, 'id' | 'placeId' | 'category'>): string | null {
-  const key = reviewKey(entry.placeId, entry.category);
-  return key && key === entry.id ? key : null;
-}
-
-/** Trims, and rejects empty or over-long text. */
-export function cleanReviewText(text: string): string | null {
-  const clean = text.trim();
-  return clean.length >= 1 && clean.length <= REVIEW_MAX_LENGTH ? clean : null;
 }
 
 const toCount = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);

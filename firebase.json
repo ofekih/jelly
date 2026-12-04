@@ -38,9 +38,40 @@
       {
         "source": "/api/@(tmdb|books|bgg|igdb)/**",
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=604800" }]
+      },
+      {
+        "source": "/oauth/consent",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-store" },
+          { "key": "X-Frame-Options", "value": "DENY" }
+        ]
       }
     ],
     "rewrites": [
+      {
+        "source": "/.well-known/oauth-protected-resource",
+        "function": { "functionId": "mcp", "region": "us-central1" }
+      },
+      {
+        "source": "/.well-known/oauth-protected-resource/mcp",
+        "function": { "functionId": "mcp", "region": "us-central1" }
+      },
+      {
+        "source": "/.well-known/oauth-authorization-server",
+        "function": { "functionId": "mcp", "region": "us-central1" }
+      },
+      {
+        "source": "/.well-known/mcp/server-card.json",
+        "function": { "functionId": "mcp", "region": "us-central1" }
+      },
+      {
+        "source": "/mcp",
+        "function": { "functionId": "mcp", "region": "us-central1" }
+      },
+      {
+        "source": "/mcp/**",
+        "function": { "functionId": "mcp", "region": "us-central1" }
+      },
       {
         "source": "/api/tmdb/**",
         "function": { "functionId": "tmdb", "region": "us-central1" }

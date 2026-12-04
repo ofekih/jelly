@@ -1,6 +1,6 @@
 import { BookmarkEntry, RestaurantEntry } from '../types';
 import { toSharedBookmark, toSharedEntry } from './categoryLists';
-import { stripUndefined } from './firestoreDoc';
+import { stripUndefined } from './stripUndefined';
 
 /** Firestore's doc limit is 1 MiB (the only limit on how many spots fit); leave room for the other fields. */
 export const MAX_PUBLIC_BYTES = 900_000;
