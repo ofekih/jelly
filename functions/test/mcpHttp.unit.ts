@@ -371,7 +371,7 @@ describe('jelly MCP HTTP + OAuth 2.1 integration', () => {
       .set({ Accept: 'application/json, text/event-stream', Authorization: `Bearer ${tokWrite.body.access_token}` })
       .send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
     expect(listWrite.status).toBe(200);
-    expect(listWrite.body.result.tools).toHaveLength(21);
+    expect(listWrite.body.result.tools).toHaveLength(20);
 
     // Deny flow
     const authDeny = await request(app).get('/mcp/oauth/authorize').query({

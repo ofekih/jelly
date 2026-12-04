@@ -19,7 +19,6 @@ import { parseItemPrice } from '../../../src/lib/itemPrices';
 import { parsePredictionsDoc } from '../../../src/lib/predictions';
 import { fromGooglePriceRange, GOOGLE_PRICE_LEVEL } from '../../../src/lib/price';
 import { buildPublicLists } from '../../../src/lib/publicList';
-import { stripUndefined } from '../../../src/lib/stripUndefined';
 import { normalizeName } from '../../../src/lib/tasteModel';
 import { searchBooks } from '../books';
 import { searchBoardGames, searchVideoGames } from '../games';
@@ -51,6 +50,27 @@ function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/** Recursively drops `undefined` object fields & array items while keeping Firestore sentinels intact. */
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.filter((item) => item !== undefined).map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (isPlainObject(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) out[k] = stripUndefinedDeep(v);
+    }
+    return out as T;
+  }
+  return value;
 }
 
 function stableStringify(value: unknown): string {
@@ -619,8 +639,8 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     else profileUpdate.photoURL = FieldValue.delete();
 
     await Promise.all([
-      db.doc(`sharedLists/${uid}`).set(sharedPayload, { merge: true }),
-      db.doc(`profiles/${uid}`).set(profileUpdate, { merge: true }),
+      db.doc(`sharedLists/${uid}`).set(stripUndefinedDeep(sharedPayload), { merge: true }),
+      db.doc(`profiles/${uid}`).set(stripUndefinedDeep(profileUpdate), { merge: true }),
     ]);
   }
 
@@ -864,7 +884,7 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     searchCatalog,
 
     async saveBookmark(uid, bookmark, allRestaurants, allBookmarks) {
-      await db.doc(`users/${uid}/bookmarks/${bookmark.id}`).set(stripUndefined(bookmark));
+      await db.doc(`users/${uid}/bookmarks/${bookmark.id}`).set(stripUndefinedDeep(bookmark));
       const nextBookmarks = [bookmark, ...allBookmarks.filter((b) => b.id !== bookmark.id)];
       await republishPublicDocs(uid, allRestaurants, nextBookmarks);
       return bookmark;
@@ -877,14 +897,14 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     },
 
     async updateRankedSpot(uid, updated, allRestaurants, allBookmarks) {
-      await db.doc(`users/${uid}/restaurants/${updated.id}`).set(stripUndefined(updated));
+      await db.doc(`users/${uid}/restaurants/${updated.id}`).set(stripUndefinedDeep(updated));
       const nextRestaurants = allRestaurants.map((r) => (r.id === updated.id ? updated : r));
       await republishPublicDocs(uid, nextRestaurants, allBookmarks);
       return updated;
     },
 
     async updateBookmarkSpot(uid, updated, allRestaurants, allBookmarks) {
-      await db.doc(`users/${uid}/bookmarks/${updated.id}`).set(stripUndefined(updated));
+      await db.doc(`users/${uid}/bookmarks/${updated.id}`).set(stripUndefinedDeep(updated));
       const nextBookmarks = allBookmarks.map((b) => (b.id === updated.id ? updated : b));
       await republishPublicDocs(uid, allRestaurants, nextBookmarks);
       return updated;
@@ -935,7 +955,7 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     async commitPlacedSpot(uid, previousRestaurants, placed, allBookmarks, removeBookmarkId) {
       const changed = changedDocs(placed.restaurants, previousRestaurants);
       const ops: Array<(batch: WriteBatch) => void> = changed.map((item) => (batch) => {
-        batch.set(db.doc(`users/${uid}/restaurants/${item.id}`), stripUndefined(item));
+        batch.set(db.doc(`users/${uid}/restaurants/${item.id}`), stripUndefinedDeep(item));
       });
       if (placed.removedId) {
         ops.push((batch) => batch.delete(db.doc(`users/${uid}/restaurants/${placed.removedId}`)));
@@ -956,7 +976,7 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
       const nextCat = nextRestaurants.filter((r) => r.category === category);
       const changed = changedDocs(nextCat, prevCat);
       const ops: Array<(batch: WriteBatch) => void> = changed.map((item) => (batch) => {
-        batch.set(db.doc(`users/${uid}/restaurants/${item.id}`), stripUndefined(item));
+        batch.set(db.doc(`users/${uid}/restaurants/${item.id}`), stripUndefinedDeep(item));
       });
       await commitOps(db, ops);
       await republishPublicDocs(uid, nextRestaurants, allBookmarks);
@@ -993,7 +1013,7 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     },
 
     async createRankingSession(session: RankingSessionState) {
-      await db.doc(`mcpRankingSessions/${session.id}`).set(stripUndefined(session));
+      await db.doc(`mcpRankingSessions/${session.id}`).set(stripUndefinedDeep(session));
     },
 
     async getRankingSession(uid: string, sessionId: string) {
@@ -1004,7 +1024,7 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     },
 
     async updateRankingSession(session: RankingSessionState) {
-      await db.doc(`mcpRankingSessions/${session.id}`).set(stripUndefined(session));
+      await db.doc(`mcpRankingSessions/${session.id}`).set(stripUndefinedDeep(session));
     },
 
     async deleteRankingSession(uid: string, sessionId: string) {

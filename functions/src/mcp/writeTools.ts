@@ -168,21 +168,28 @@ function buildCandidate(args: {
       ? undefined
       : args.existing?.priceRange);
 
+  const city = args.city?.trim() || args.existing?.city;
+  const neighborhood = args.neighborhood?.trim() || args.existing?.neighborhood;
+  const lat = args.lat ?? args.existing?.lat;
+  const lng = args.lng ?? args.existing?.lng;
+  const googleMapsUri = args.google_maps_uri?.trim() || args.existing?.googleMapsUri;
+  const primaryTypeDisplay = args.primary_type_display?.trim() || args.existing?.primaryTypeDisplay;
+
   return {
     placeId,
     name: args.name.trim(),
     formattedAddress,
-    city: args.city?.trim() ?? args.existing?.city,
-    neighborhood: args.neighborhood?.trim() ?? args.existing?.neighborhood,
-    lat: args.lat ?? args.existing?.lat,
-    lng: args.lng ?? args.existing?.lng,
-    googleMapsUri: args.google_maps_uri?.trim() ?? args.existing?.googleMapsUri,
-    priceLevel,
-    priceRange,
+    ...(city !== undefined ? { city } : {}),
+    ...(neighborhood !== undefined ? { neighborhood } : {}),
+    ...(lat !== undefined ? { lat } : {}),
+    ...(lng !== undefined ? { lng } : {}),
+    ...(googleMapsUri !== undefined ? { googleMapsUri } : {}),
+    ...(priceLevel !== undefined ? { priceLevel } : {}),
+    ...(priceRange !== undefined ? { priceRange } : {}),
     categories: args.existing?.categories?.length ? args.existing.categories : [args.category],
     cuisines: tags,
-    primaryTypeDisplay: args.primary_type_display?.trim() ?? args.existing?.primaryTypeDisplay,
-    media,
+    ...(primaryTypeDisplay !== undefined ? { primaryTypeDisplay } : {}),
+    ...(media !== undefined ? { media } : {}),
     source,
   };
 }
@@ -556,7 +563,7 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
     {
       title: 'Start interactive Side-by-Side ranking',
       description:
-        'Start ranking a new spot (or re-ranking an existing one) in a category using jelly’s interactive Side-by-Side comparison flow. Call `get_vibe_scale` first and pass a qualitative `vibe` (+ optional `vibe_lean`); never pass a numeric score. If the list already has spots, returns the first comparison opponent (without its score) and a session_id for `answer_ranking_comparison`.',
+        'Start ranking a new spot (or re-ranking an existing one) in a category using jelly’s interactive Side-by-Side comparison flow. ALWAYS call `search_catalog` first to disambiguate and fetch canonical `place_id` + metadata (unless already ranked/bookmarked or confirmed unlisted), AND call `get_vibe_scale` first to pass a qualitative `vibe` (+ optional `vibe_lean`); never pass a numeric score. Every ranking on a non-empty list goes through Side-by-Side (`start_ranking` → `answer_ranking_comparison`).',
       inputSchema: {
         category: z.string().describe('Category slug or label (e.g. "restaurants", "movies", "board_games").'),
         name: z.string().min(1).max(200).describe('Spot or title name.'),
@@ -820,148 +827,6 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
           confidencePct: confidence,
           comparisonsDone: nextState.completedComparisons,
           bookmarkRemoved: Boolean(session.removeBookmarkId),
-          placement: buildPlacementSummary(committed.restaurants, committed.entry),
-          spot: formatSpotSummary(committed.entry, true),
-          postRankingGuidance: POST_RANKING_GUIDANCE,
-        });
-      } catch (err) {
-        return toErrorContent(err);
-      }
-    }
-  );
-
-  server.registerTool(
-    'rank_spot_direct',
-    {
-      title: 'Rank or re-rank a spot directly',
-      description:
-        'Place a new spot (or re-rank an existing one) directly into a category list at a specified 1-based `rank`, right above/below an anchor spot, or placed by qualitative `vibe` (+ optional `vibe_lean`) without interactive comparisons.',
-      inputSchema: {
-        category: z.string().describe('Category slug or label (e.g. "restaurants", "movies").'),
-        name: z.string().min(1).max(200).describe('Spot or title name.'),
-        ...vibeInputSchema,
-        place_id: z.string().max(300).optional().describe('Canonical placeId from `search_catalog` when available.'),
-        rank: z.number().int().min(1).optional().describe('Optional 1-based target rank position (#1 = top).'),
-        above_spot: z.string().optional().describe('Optional existing spot name or ID in this category to place immediately above.'),
-        below_spot: z.string().optional().describe('Optional existing spot name or ID in this category to place immediately below.'),
-        tags: z.array(z.string().max(60)).max(50).optional().describe('Optional cuisine/genre/type tags.'),
-        notes: z.string().max(5000).optional().describe('Optional public notes.'),
-        favorite_dishes: z.string().max(2000).optional().describe('Optional favorite dishes or highlights.'),
-        private_notes: z.string().max(5000).optional().describe('Optional private notes.'),
-        city: z.string().max(200).optional().describe('Optional city.'),
-        neighborhood: z.string().max(200).optional().describe('Optional neighborhood.'),
-        formatted_address: z.string().max(500).optional().describe('Optional address or subtitle.'),
-        price_level: z.number().int().min(0).max(4).optional().describe('Optional price tier 0–4.'),
-        ...placeMetaInputSchema,
-        media: mediaInputSchema,
-        remove_bookmark: z.boolean().optional().describe('Remove matching bookmark once placed (default true).'),
-      },
-      annotations: WRITE_NON_IDEMPOTENT_ANNOTATIONS,
-    },
-    async (args) => {
-      try {
-        const positionFlags = [args.rank !== undefined, args.above_spot !== undefined, args.below_spot !== undefined].filter(
-          Boolean
-        ).length;
-        if (positionFlags > 1) {
-          throw new Error('Specify at most one of rank, above_spot, or below_spot.');
-        }
-
-        const category = resolveCategory(args.category);
-        const vibeId = resolveVibe(args.vibe);
-        const gutRating = vibeToRating(vibeId, args.vibe_lean ?? 'middle');
-        const state = await backend.getUserState(context.uid);
-        const now = Date.now();
-
-        const existingRanked = state.restaurants.find(
-          (r) =>
-            r.category === category &&
-            ((args.place_id && r.placeId === args.place_id) ||
-              isSameSpot(r, { placeId: args.place_id, name: args.name, city: args.city }))
-        );
-        const matchingBookmark = state.bookmarks.find(
-          (b) =>
-            b.category === category &&
-            ((args.place_id && b.placeId === args.place_id) ||
-              isSameSpot(b, { placeId: args.place_id, name: args.name, city: args.city }))
-        );
-
-        const candidate = buildCandidate({
-          category,
-          name: args.name,
-          place_id: args.place_id,
-          tags: args.tags,
-          city: args.city,
-          neighborhood: args.neighborhood,
-          formatted_address: args.formatted_address,
-          price_level: args.price_level,
-          lat: args.lat,
-          lng: args.lng,
-          google_maps_uri: args.google_maps_uri,
-          primary_type_display: args.primary_type_display,
-          price_range: args.price_range,
-          media: args.media,
-          existing: existingRanked ?? matchingBookmark,
-        });
-
-        const placement: PendingPlacement = {
-          candidate,
-          initialRating: gutRating,
-          category,
-          cuisines: candidate.cuisines,
-          ...(existingRanked ? { existingIdToReplace: existingRanked.id } : {}),
-        };
-        const pool = placementPool(state.restaurants, placement);
-
-        let insertIndex = 0;
-        if (pool.length > 0) {
-          if (args.rank !== undefined) {
-            insertIndex = Math.max(0, Math.min(pool.length, args.rank - 1));
-          } else if (args.above_spot !== undefined) {
-            const anchor = resolveSpotMatch(
-              pool,
-              { spotId: args.above_spot, name: args.above_spot, category },
-              'anchor spot'
-            );
-            insertIndex = pool.findIndex((p) => p.id === anchor.id);
-          } else if (args.below_spot !== undefined) {
-            const anchor = resolveSpotMatch(
-              pool,
-              { spotId: args.below_spot, name: args.below_spot, category },
-              'anchor spot'
-            );
-            insertIndex = pool.findIndex((p) => p.id === anchor.id) + 1;
-          } else {
-            insertIndex = getBestInsertionIndex(initSxSSearch(pool, gutRating, placement.cuisines)).insertIndex;
-          }
-        }
-
-        const answers: Array<{ opponentId: string; result: 0 | 0.5 | 1 }> = [];
-        if (pool[insertIndex - 1]) answers.push({ opponentId: pool[insertIndex - 1].id, result: 0 });
-        if (pool[insertIndex]) answers.push({ opponentId: pool[insertIndex].id, result: 1 });
-
-        let placed = placeSpot(
-          state.restaurants,
-          placement,
-          { insertIndex, comparisonsDone: 0, answers },
-          now
-        );
-        placed = applyNotesToPlaced(placed, args);
-
-        const removeBookmarkId = args.remove_bookmark !== false ? matchingBookmark?.id : undefined;
-        const committed = await backend.commitPlacedSpot(
-          context.uid,
-          state.restaurants,
-          placed,
-          state.bookmarks,
-          removeBookmarkId
-        );
-
-        return toJsonContent({
-          status: 'placed',
-          reranked: Boolean(existingRanked),
-          rank: committed.position,
-          bookmarkRemoved: Boolean(removeBookmarkId),
           placement: buildPlacementSummary(committed.restaurants, committed.entry),
           spot: formatSpotSummary(committed.entry, true),
           postRankingGuidance: POST_RANKING_GUIDANCE,

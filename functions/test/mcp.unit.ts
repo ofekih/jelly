@@ -458,7 +458,8 @@ describe('jelly MCP server tools & prompts', () => {
 
     const readWrite = await connectClient(fake.backend, true);
     const allTools = await readWrite.client.listTools();
-    expect(allTools.tools).toHaveLength(21);
+    expect(allTools.tools).toHaveLength(20);
+    expect(allTools.tools.some((t) => t.name === 'rank_spot_direct')).toBe(false);
     for (const tool of allTools.tools) {
       expect(tool.annotations).toBeDefined();
     }
@@ -671,17 +672,18 @@ describe('jelly MCP server tools & prompts', () => {
     });
     expect(final.placement.below?.name).toBe('Nopa');
 
-    // Direct rank in empty category (movies) -> #1 immediately
-    const directMovie = parseToolJson(
+    // Start ranking in empty category (movies) -> #1 immediately
+    const firstMovie = parseToolJson(
       await client.callTool({
-        name: 'rank_spot_direct',
+        name: 'start_ranking',
         arguments: { category: 'movies', name: 'Dune', place_id: 'tmdb:movie:438631', vibe: 'incredible' },
       })
     );
-    expect(directMovie.status).toBe('placed');
-    expect(directMovie.rank).toBe(1);
-    expect(directMovie.bookmarkRemoved).toBe(true);
-    expect(directMovie.placement.totalInList).toBe(1);
+    expect(firstMovie.status).toBe('placed');
+    expect(firstMovie.comparisonsDone).toBe(0);
+    expect(firstMovie.rank).toBe(1);
+    expect(firstMovie.bookmarkRemoved).toBe(true);
+    expect(firstMovie.placement.totalInList).toBe(1);
 
     // Reorder spot
     const reordered = parseToolJson(
@@ -740,18 +742,18 @@ describe('jelly MCP server tools & prompts', () => {
     expect(emptyUpd.isError).toBe(true);
 
     await client.callTool({
-      name: 'rank_spot_direct',
-      arguments: { category: 'restaurants', name: 'Home Kitchen', vibe: 'very_good' },
+      name: 'start_ranking',
+      arguments: { category: 'bars', name: 'Home Kitchen', vibe: 'very_good' },
     });
     const numericVibeRejected = await client.callTool({
-      name: 'rank_spot_direct',
+      name: 'start_ranking',
       arguments: { category: 'restaurants', name: 'Numeric Test', vibe: '9/10' },
     });
     expect(numericVibeRejected.isError).toBe(true);
     expect((numericVibeRejected.content as any)[0].text).toContain('Do not pass a numeric score');
     const manualReview = await client.callTool({
       name: 'save_review',
-      arguments: { name: 'Home Kitchen', category: 'restaurants', text: 'Great!' },
+      arguments: { name: 'Home Kitchen', category: 'bars', text: 'Great!' },
     });
     expect(manualReview.isError).toBe(true);
     expect((manualReview.content as any)[0].text).toContain('manual place ID');
