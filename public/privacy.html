@@ -20,7 +20,7 @@
 <body>
   <main>
     <h1><img src="/jelly-logo.png" alt="" />jelly privacy</h1>
-    <p>Last updated October 19, 2026</p>
+    <p>Last updated December 4, 2026</p>
 
     <h2>What jelly stores</h2>
     <ul>
@@ -33,14 +33,23 @@
     <ul>
       <li><strong>Your profile:</strong> anyone can find you in jelly's friend search by name or handle and see your name, handle, photo, how many spots you've ranked, who you follow and who follows you. Your email address is never shown.</li>
       <li><strong>Your list:</strong> signing in creates a share link. Anyone with that link (including friends who follow you) can see your ranked spots with their scores, notes and favorite dishes, and your bookmarks. Lists can't be browsed or searched; they only open from a link.</li>
+      <li><strong>Public reviews:</strong> reviews you choose to post are shown publicly on that spot's page alongside your profile name, handle, photo and score. You can edit or delete a review anytime, and removing a spot deletes its review.</li>
       <li><strong>Community averages:</strong> your scores count toward the jelly average shown for each spot, without your name. When you're the only person who ranked a spot, that average is your score.</li>
+    </ul>
+
+    <h2>Connected AI assistants</h2>
+    <ul>
+      <li>Connecting Gemini, Claude, ChatGPT or another Model Context Protocol (MCP) assistant uses OAuth 2.1. jelly stores only hashed access and refresh tokens, along with the assistant's name, your chosen permission level and when it was last used.</li>
+      <li><strong>Read-only</strong> lets an assistant browse your ranked lists, bookmarks, notes, recommendations, followed friends' lists and public reviews. <strong>Read &amp; Write</strong> also lets it rank or remove spots, save bookmarks, edit notes and post or delete public reviews at your request.</li>
+      <li>Information shared with a connected assistant is governed by that assistant's own privacy policy. You can revoke any connected assistant immediately in <strong>Profile &rsaquo; Use with Gemini &amp; Claude</strong> (or in <strong>Settings</strong>).</li>
     </ul>
 
     <h2>Third-party services</h2>
     <ul>
       <li>Google Firebase for sign-in, storage and hosting.</li>
       <li>Google Analytics for anonymous usage statistics.</li>
-      <li>Google Maps and Places to search for spots and show maps.</li>
+      <li>Google Maps and Places (plus OpenStreetMap) to search for spots and show maps.</li>
+      <li>TMDB, Google Books, BoardGameGeek and IGDB for movie, TV show, book and game search.</li>
     </ul>
     <p>jelly never sells your data or shows ads.</p>
 
