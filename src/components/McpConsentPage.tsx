@@ -25,7 +25,7 @@ export const McpConsentPage: React.FC = () => {
   const [authReady, setAuthReady] = useState(false);
   const [requestInfo, setRequestInfo] = useState<AuthRequestDetails | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [allowWrite, setAllowWrite] = useState(false);
+  const [allowWrite, setAllowWrite] = useState(true);
   const [submitting, setSubmitting] = useState<'allow' | 'deny' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -224,28 +224,6 @@ export const McpConsentPage: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => setAllowWrite(false)}
-                    className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer ${
-                      !allowWrite
-                        ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
-                        : 'border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                        <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        Read-only
-                        <span className="text-[10px] font-medium text-zinc-400">Recommended</span>
-                      </span>
-                      {!allowWrite && <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
-                    </div>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                      Browse your ranked lists, bookmarks, recommendations, friends’ lists, and reviews.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => setAllowWrite(true)}
                     className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer ${
                       allowWrite
@@ -257,11 +235,33 @@ export const McpConsentPage: React.FC = () => {
                       <span className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-zinc-100">
                         <Pencil className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         Read & Write
+                        <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">Recommended</span>
                       </span>
                       {allowWrite && <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
                     </div>
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                      Everything in Read-only, plus save bookmarks, edit notes, post public reviews, and rank or remove spots.
+                      Browse lists, recommendations, and friends, plus rank spots, save bookmarks, edit notes, and post public reviews.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAllowWrite(false)}
+                    className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer ${
+                      !allowWrite
+                        ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
+                        : 'border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                        <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        Read-only
+                      </span>
+                      {!allowWrite && <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+                    </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                      Browse your ranked lists, bookmarks, recommendations, friends’ lists, and reviews without making changes.
                     </p>
                   </button>
                 </div>
