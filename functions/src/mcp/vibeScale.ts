@@ -2,8 +2,10 @@ import {
   CATEGORY_GROUP,
   CATEGORY_LABEL,
   GROUP_LABEL,
+  type AiNoteVisibility,
   type RestaurantEntry,
   type SpotCategory,
+  type SpotGroup,
 } from '../../../src/types';
 import { GROUP_COPY } from '../../../src/lib/groups';
 import { RATING_TIERS, getRatingTier, getVibeLabel } from '../../../src/lib/ratingTiers';
@@ -124,13 +126,41 @@ export function vibeToRating(vibe: VibeId, lean: VibeLean = 'middle'): number {
   return round1((from + to) / 2);
 }
 
+const LEADING_QUESTIONS_BY_GROUP: Record<SpotGroup, string[]> = {
+  eat: [
+    'What did you order, and did any dish or drink stand out (or disappoint)?',
+    'Did it feel like a casual weekly go-to, a nice treat, or somewhere worth going out of your way for?',
+  ],
+  explore: [
+    'What stood out most—specific exhibits, trails, views, or pacing—and was anything underwhelming?',
+    'Would you tell friends visiting town to go out of their way for it?',
+  ],
+  travel: [
+    'What made the trip memorable (or frustrating)—neighborhoods, food, vibe, or where you stayed?',
+    'Would you want to go back, or was once enough?',
+  ],
+  watch: [
+    'What grabbed you most—acting, writing, atmosphere, or pacing—and did the ending land for you?',
+    'Was it fun in the moment, or something you’ll be thinking about and rewatching?',
+  ],
+  read: [
+    'What worked best—voice, characters, pacing, or big ideas—and did any part drag?',
+    'How eager are you to recommend it or pick up something else by the author?',
+  ],
+  play: [
+    'What made it fun (or fell flat)—rules, tension, player count, or replayability?',
+    'Is it something you want on the table every game night, or only once in a while?',
+  ],
+};
+
 /**
  * Returns jelly's ordered 20-band verbal vibe ladder tailored to a specific category (plus
  * qualitative user anchor examples without numeric scores) for LLM sentiment calibration.
  */
 export function getVibeScaleForCategory(
   category: SpotCategory,
-  rankedInCategory: RestaurantEntry[]
+  rankedInCategory: RestaurantEntry[],
+  aiNoteVisibility?: AiNoteVisibility
 ) {
   const group = CATEGORY_GROUP[category];
   const copy = GROUP_COPY[group];
@@ -161,21 +191,46 @@ export function getVibeScaleForCategory(
     });
   }
 
+  const noteSaving = aiNoteVisibility
+    ? {
+        defaultVisibility: aiNoteVisibility,
+        targetField: aiNoteVisibility === 'friends' ? ('notes' as const) : ('private_notes' as const),
+        rule:
+          aiNoteVisibility === 'friends'
+            ? 'Auto-save a concise summary of what the user shared into `notes` (list notes visible to friends) during `start_ranking` without asking—unless the user explicitly asks to keep something private (use `private_notes`). Mention briefly what you saved after placement.'
+            : 'Auto-save a concise summary of what the user shared into `private_notes` (only visible to them) during `start_ranking` without asking—unless the user explicitly asks to share a note with friends (use `notes`). Mention briefly what you saved after placement.',
+      }
+    : {
+        defaultVisibility: null,
+        targetField: 'private_notes' as const,
+        rule:
+          'The user has not chosen a default yet. Auto-save a concise summary of what they shared into `private_notes` during `start_ranking` (safe private-first default so nothing is exposed to friends unexpectedly). After placement, ask ONCE whether they want future chat notes kept private (only you) or saved as list notes (visible to friends you share with), and save their choice via `update_spot` with `set_default_note_visibility` (moving this spot’s note to `notes` and clearing `private_notes: ""` in the same call if they choose "friends").',
+      };
+
   return {
     category,
     categoryLabel: CATEGORY_LABEL[category],
     group,
     groupLabel: GROUP_LABEL[group],
+    interviewRules: [
+      'NEVER read the vibe labels below aloud as a multiple-choice list (do NOT ask "was it good, really liked it, or loved it?"). Keep the 20-vibe ladder strictly internal.',
+      'NEVER accept a bare generic reaction ("good", "great", "loved it", "pretty solid") and jump straight to `start_ranking`. Ask 1–2 short, natural leading questions first to learn what they ordered/experienced, any standouts or caveats, and how enthusiastic they genuinely feel.',
+      'Keep each turn tight and voice-friendly (1–2 natural questions at a time, never an interrogation checklist).',
+      'Contrast naturally against 1–2 of `userAnchors` when sentiment could sit across adjacent bands (e.g. "more of a reliable weekly go-to like <Good anchor>, or worth going out of your way like <Great anchor>?")—never mention numeric scores.',
+      'Never ask for a 1–10 number. Ignore casual "9/10" or "10/10" inflation; reserve `incredible..flawless` only for true all-time favorites with no real flaws.',
+    ],
+    noteSaving,
     conversationPrompts: {
       doneVerb: copy.done,
       tagLabel: copy.tagLabel,
       notePrompt: copy.notePlaceholder,
+      leadingQuestions: LEADING_QUESTIONS_BY_GROUP[group],
     },
     calibrationGuidance: [
       'Match the user’s real qualitative sentiment and caveats to one of the 20 ordered vibes below (lowest = disaster, highest = flawless).',
-      'Never ask the user for a 1–10 number. If the user casually mentions a number ("9/10", "10/10"), do NOT map it literally—people use 8–10 for ordinary good experiences. Weigh what they actually liked, what fell short, and whether they would go out of their way for it.',
+      'Weigh what they actually liked, what fell short, and whether they would go out of their way for it.',
       'Any real flaw or reservation rules out near_perfect and flawless. Reserve incredible..flawless only for true all-time favorites.',
-      'If the user’s reaction could sit across 2–3 adjacent vibes, ask 1 brief natural follow-up grounded in the descriptions (e.g. whether it felt worth going out of their way for vs just solid) before starting comparisons.',
+      'If the user’s reaction could sit across 2–3 adjacent vibes, ask 1 brief natural follow-up grounded in the descriptions before starting comparisons.',
       'Use vibe_lean ("lower", "middle", or "upper") to nudge within a band when the user feels slightly cooler or warmer than the band description.',
     ],
     vibes,

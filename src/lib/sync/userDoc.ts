@@ -1,5 +1,5 @@
 import { doc, Firestore, onSnapshot, setDoc, Unsubscribe } from 'firebase/firestore';
-import { FriendProfile } from '../../types';
+import { AiNoteVisibility, FriendProfile } from '../../types';
 import { defaultStorage, readCacheOwner } from './localCache';
 
 /** What `users/{uid}` holds that the app shows (the owner's private settings and follows). */
@@ -7,6 +7,7 @@ export interface CloudUserDoc {
   defaultCity?: string;
   linearRatingScale?: boolean;
   useCurrentLocation: boolean;
+  aiNoteVisibility?: AiNoteVisibility;
   handle?: string;
   seenFollowerIds?: string[];
   friends?: FriendProfile[];
@@ -19,6 +20,10 @@ export function parseUserDoc(data: Record<string, any>): CloudUserDoc {
     defaultCity: typeof data.defaultCity === 'string' ? data.defaultCity : undefined,
     linearRatingScale: typeof data.linearRatingScale === 'boolean' ? data.linearRatingScale : undefined,
     useCurrentLocation: typeof data.useCurrentLocation === 'boolean' ? data.useCurrentLocation : true,
+    aiNoteVisibility:
+      data.aiNoteVisibility === 'private' || data.aiNoteVisibility === 'friends'
+        ? data.aiNoteVisibility
+        : undefined,
     handle: typeof data.handle === 'string' && data.handle.trim() ? data.handle.trim() : undefined,
     seenFollowerIds: Array.isArray(data.seenFollowerIds)
       ? data.seenFollowerIds.filter((id: unknown): id is string => typeof id === 'string')

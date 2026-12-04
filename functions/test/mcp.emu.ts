@@ -236,6 +236,39 @@ describe('MCP Firestore backend against real Firestore emulator', () => {
     );
     expect(updated.spot.favoriteDishes).toBe('Falafel pita & hummus');
 
+    // Ask-once flow on real Firestore: auto-saved private note -> user picks 'friends' -> moved to list notes & default persisted
+    const firstPrivate = parseToolJson(
+      await client.callTool({
+        name: 'update_spot',
+        arguments: { spot_id: turn.spot.id, private_notes: 'Fresh crispy falafel, classic weekly go-to' },
+      })
+    );
+    expect(firstPrivate.spot.privateNotes).toBe('Fresh crispy falafel, classic weekly go-to');
+
+    const promoted = parseToolJson(
+      await client.callTool({
+        name: 'update_spot',
+        arguments: {
+          spot_id: turn.spot.id,
+          set_default_note_visibility: 'friends',
+          notes: 'Fresh crispy falafel, classic weekly go-to',
+          private_notes: '',
+        },
+      })
+    );
+    expect(promoted.defaultNoteVisibility).toBe('friends');
+    expect(promoted.spot.notes).toBe('Fresh crispy falafel, classic weekly go-to');
+    expect(promoted.spot.privateNotes).toBeUndefined();
+
+    const storedDoc = (await db.doc(`users/u_mcp_1/restaurants/${turn.spot.id}`).get()).data()!;
+    expect(storedDoc.notes).toBe('Fresh crispy falafel, classic weekly go-to');
+    expect('privateNotes' in storedDoc).toBe(false);
+
+    const nextVibe = parseToolJson(
+      await client.callTool({ name: 'get_vibe_scale', arguments: { category: 'restaurants' } })
+    );
+    expect(nextVibe.noteSaving).toMatchObject({ defaultVisibility: 'friends', targetField: 'notes' });
+
     const savedRev = parseToolJson(
       await client.callTool({
         name: 'save_review',

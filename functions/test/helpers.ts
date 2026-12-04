@@ -4,8 +4,12 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 /** Admin Firestore for an emulator project (requires FIRESTORE_EMULATOR_HOST). */
 export function adminDb(projectId: string): Firestore {
   if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Run via `npm run test:emulator`');
-  const app: App = getApps().find((a) => a.name === projectId) ?? initializeApp({ projectId }, projectId);
-  return getFirestore(app);
+  const existing = getApps().find((a) => a.name === projectId);
+  if (existing) return getFirestore(existing);
+  const app: App = initializeApp({ projectId }, projectId);
+  const db = getFirestore(app);
+  db.settings({ ignoreUndefinedProperties: true });
+  return db;
 }
 
 /** Deletes every document in the emulator project. */

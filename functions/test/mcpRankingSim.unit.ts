@@ -151,6 +151,9 @@ function makeSimBackend(initialList: RestaurantEntry[]): {
       state.bookmarks = state.bookmarks.map((b) => (b.id === updated.id ? updated : b));
       return updated;
     },
+    async setAiNoteVisibility(_uid, visibility) {
+      state.profile.aiNoteVisibility = visibility;
+    },
     async saveReview(uid, placeKey, text, score) {
       const item: SpotReviewItem = {
         uid,

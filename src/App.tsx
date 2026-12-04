@@ -34,6 +34,7 @@ import { primeKeyboard } from './lib/keyboardPrime';
 import { auth, db, googleProvider, setAnalyticsUser, trackEvent } from './firebase';
 import {
   ALL_CATEGORIES,
+  AiNoteVisibility,
   BookmarkEntry,
   CATEGORY_EMOJI,
   CATEGORY_GROUP,
@@ -258,6 +259,8 @@ export const App: React.FC = () => {
     const { useCurrentLocation: saved } = readLocalSettings();
     return typeof saved === 'boolean' ? saved : true;
   });
+
+  const [aiNoteVisibility, setAiNoteVisibility] = useState<AiNoteVisibility | null>(null);
 
   // View & Filter State
   const [activeTab, setActiveTab] = useState<'ranked' | 'want_to_try' | 'for_you'>('ranked');
@@ -499,6 +502,7 @@ export const App: React.FC = () => {
     setFriendListsMap({});
     setUserHandle('');
     setCustomPhotoURL(null);
+    setAiNoteVisibility(null);
   };
 
   useEffect(() => {
@@ -531,6 +535,7 @@ export const App: React.FC = () => {
         if (cloud.defaultCity !== undefined) setDefaultCity(cloud.defaultCity);
         if (cloud.linearRatingScale !== undefined) setLinearRatingScale(cloud.linearRatingScale);
         setUseCurrentLocation(cloud.useCurrentLocation);
+        setAiNoteVisibility(cloud.aiNoteVisibility ?? null);
         if (cloud.handle) setUserHandle(cloud.handle);
         setCustomPhotoURL(cloud.customPhotoURL ?? null);
         if (cloud.seenFollowerIds) {
@@ -1539,25 +1544,45 @@ export const App: React.FC = () => {
       priceLevel?: number;
       priceRange?: RestaurantEntry['priceRange'];
       notes?: string;
+      privateNotes?: string;
     }
   ) => {
-    const updated = restaurants.map((r) =>
-      r.id === id
-        ? {
-            ...r,
-            cuisines: updates.cuisines,
-            priceLevel: updates.priceLevel,
-            priceRange: updates.priceRange,
-            notes: updates.notes,
-            updatedAt: Date.now(),
-          }
-        : r
-    );
+    const now = Date.now();
+    const applyUpdates = (r: RestaurantEntry): RestaurantEntry => {
+      const next: RestaurantEntry = {
+        ...r,
+        cuisines: updates.cuisines,
+        ...(updates.priceLevel !== undefined ? { priceLevel: updates.priceLevel } : {}),
+        ...(updates.priceRange !== undefined ? { priceRange: updates.priceRange } : {}),
+        ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+        ...(updates.privateNotes !== undefined ? { privateNotes: updates.privateNotes } : {}),
+        updatedAt: now,
+      };
+      if (updates.priceLevel === undefined) delete next.priceLevel;
+      if (updates.priceRange === undefined) delete next.priceRange;
+      if (updates.notes === undefined) delete next.notes;
+      if (updates.privateNotes === undefined) delete next.privateNotes;
+      return next;
+    };
+    const updated = restaurants.map((r) => (r.id === id ? applyUpdates(r) : r));
     trackEvent('edit_spot_details', {
       restaurant_id: id,
     });
+    setActiveDetailSpot((prev) => (prev?.id === id ? applyUpdates(prev) : prev));
     await persistOrderedRestaurants(updated);
     showToast('Updated details');
+  };
+
+  const handleAiNoteVisibilityChange = (next: AiNoteVisibility) => {
+    setAiNoteVisibility(next);
+    if (user) {
+      setDoc(
+        doc(db, 'users', user.uid),
+        { aiNoteVisibility: next, updatedAt: Date.now() },
+        { merge: true }
+      ).catch(logWriteError('ai note visibility'));
+    }
+    showToast(next === 'private' ? 'Chat notes set to Private' : 'Chat notes set to List note');
   };
 
   const executeDeleteRestaurant = async (id: string) => {
@@ -3011,6 +3036,8 @@ export const App: React.FC = () => {
           onClose={() => setIsConnectedAppsOpen(false)}
           isSignedIn={Boolean(user)}
           onSignIn={handleGoogleSignIn}
+          aiNoteVisibility={aiNoteVisibility}
+          onAiNoteVisibilityChange={handleAiNoteVisibilityChange}
         />
       </MountWhenOpened>
 

@@ -81,6 +81,7 @@ describe('placeSpot', () => {
     expect(placed.entry.comparisonsCount).toBe(2);
     const scores = getCategoryList(placed.restaurants, 'restaurants').map((r) => r.magicScore);
     expect([...scores].sort((x, y) => y - x)).toEqual(scores);
+    expect(Object.values(placed.entry)).not.toContain(undefined);
   });
 
   it('keeps notes, tags, price and history when re-ranking, and starts answers fresh', () => {

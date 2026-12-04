@@ -68,35 +68,42 @@ export function placeSpot(
   const prevHistory = existing?.rankedHistory?.length
     ? existing.rankedHistory
     : existing
-    ? [{ timestamp: existing.createdAt, initialRating: existing.initialRating }]
+    ? [
+        {
+          timestamp: existing.createdAt,
+          ...(existing.initialRating !== undefined ? { initialRating: existing.initialRating } : {}),
+        },
+      ]
     : [];
 
   const pool = placementPool(restaurants, placement);
+  const cuisines = existing?.cuisines?.length ? existing.cuisines : placement.cuisines;
+  const media = candidate.media ?? existing?.media;
 
   const entry: RestaurantEntry = {
     id: entryId,
     placeId: candidate.placeId,
     name: candidate.name,
     formattedAddress: candidate.formattedAddress,
-    neighborhood: candidate.neighborhood,
-    city: candidate.city,
-    lat: candidate.lat,
-    lng: candidate.lng,
-    googleMapsUri: candidate.googleMapsUri,
+    ...(candidate.neighborhood !== undefined ? { neighborhood: candidate.neighborhood } : {}),
+    ...(candidate.city !== undefined ? { city: candidate.city } : {}),
+    ...(candidate.lat !== undefined ? { lat: candidate.lat } : {}),
+    ...(candidate.lng !== undefined ? { lng: candidate.lng } : {}),
+    ...(candidate.googleMapsUri !== undefined ? { googleMapsUri: candidate.googleMapsUri } : {}),
     ...mergePrice(existing, candidate),
     category,
     categories: Array.from(new Set([category, ...(candidate.categories || [])])),
-    cuisines: existing?.cuisines?.length ? existing.cuisines : placement.cuisines,
-    primaryTypeDisplay: candidate.primaryTypeDisplay,
-    media: candidate.media ?? existing?.media,
+    cuisines,
+    ...(candidate.primaryTypeDisplay !== undefined ? { primaryTypeDisplay: candidate.primaryTypeDisplay } : {}),
+    ...(media !== undefined ? { media } : {}),
     initialRating,
     rankIndex: result.insertIndex,
     magicScore: initialRating,
     comparisonsCount: (existing?.comparisonsCount || 0) + result.comparisonsDone,
-    notes: existing?.notes,
-    favoriteDishes: existing?.favoriteDishes,
-    privateNotes: existing?.privateNotes,
-    imported: existing?.imported, // A re-ranked import still belongs to its batch (undo, re-import)
+    ...(existing?.notes !== undefined ? { notes: existing.notes } : {}),
+    ...(existing?.favoriteDishes !== undefined ? { favoriteDishes: existing.favoriteDishes } : {}),
+    ...(existing?.privateNotes !== undefined ? { privateNotes: existing.privateNotes } : {}),
+    ...(existing?.imported !== undefined ? { imported: existing.imported } : {}), // A re-ranked import still belongs to its batch (undo, re-import)
     rankedHistory: [...prevHistory, { timestamp: now, initialRating }],
     // A (re-)rank starts its answer history fresh: older answers about it no longer count
     comparisons: result.answers.map((a): StoredComparison => ({ ...a, at: now })),

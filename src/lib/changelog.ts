@@ -22,6 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: 'Use with Gemini & Claude',
     highlights: [
       'Rank spots by voice right after dinner – tell Gemini or Claude what you thought, answer a couple side-by-side picks, and save notes or a public review',
+      'Private notes (only you) on every spot – view and edit them alongside list notes, and choose whether assistant chat notes stay private or share with friends',
       'Ask your lists anything in chat: browse rankings, want-to-try spots, recommendations for you, or plan where to go with friends',
       'Set up or revoke connected assistants anytime in Profile › Use with Gemini & Claude (or in Settings)',
     ],

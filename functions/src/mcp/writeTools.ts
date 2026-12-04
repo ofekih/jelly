@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   CATEGORY_LABEL,
+  type AiNoteVisibility,
   type BookmarkEntry,
   type MediaInfo,
   type PlaceCandidate,
@@ -53,14 +54,44 @@ const RANKING_SESSION_TTL_MS = 30 * 60 * 1000;
 const SXS_OUTCOME_GUIDANCE =
   'Map natural-language replies to `outcome`: "new_wins" or "opponent_wins" when the user leans toward one; "tie" for "maybe / about the same / too close to call"; "skip" if they cannot remember or compare; "undo" to revise the previous pick.';
 
-const POST_RANKING_GUIDANCE =
-  'Tell the user their rank (`placement.rank` out of `placement.totalInList`), the spots directly above and below (`placement.above`, `placement.below`), and their jelly score (`placement.score`). Then offer to save personal notes or favorite dishes (`update_spot`) and—when `placement.canPostPublicReview` is true—ask if they would like you to post a drafted public review (`save_review`).';
+function buildPostRankingGuidance(
+  entry: RestaurantEntry,
+  aiNoteVisibility: AiNoteVisibility | undefined,
+  canPostPublicReview: boolean
+): string {
+  const parts = [
+    'Tell the user their rank (`placement.rank` out of `placement.totalInList`), the spots directly above and below (`placement.above`, `placement.below`), and their jelly score (`placement.score`).',
+  ];
+  if (entry.notes || entry.privateNotes || entry.favoriteDishes) {
+    const savedKinds = [
+      entry.privateNotes ? 'private notes (only you)' : null,
+      entry.notes ? 'list notes (visible to friends)' : null,
+      entry.favoriteDishes ? 'highlights' : null,
+    ]
+      .filter(Boolean)
+      .join(' and ');
+    parts.push(`Briefly mention what you auto-saved in ${savedKinds}.`);
+  } else {
+    parts.push('If they shared specific highlights worth remembering, save them with `update_spot`.');
+  }
+  if (!aiNoteVisibility) {
+    parts.push(
+      'Ask ONCE whether they want future chat notes kept private (only you) or saved as list notes (visible to friends you share with), and save their choice via `update_spot` with `set_default_note_visibility` (if they pick "friends" and this spot has `privateNotes`, move the text to `notes` and pass `private_notes: ""` in the same `update_spot` call).'
+    );
+  }
+  if (canPostPublicReview) {
+    parts.push(
+      'Draft a concrete 1–2 sentence public review in their voice grounded in what they shared and QUOTE it in full when asking to post (e.g. \'Want me to post a public review saying: "..."?\'), then call `save_review` only if they approve.'
+    );
+  }
+  return parts.join(' ');
+}
 
 const vibeInputSchema = {
   vibe: z
     .string()
     .describe(
-      'Qualitative vibe label matching the user’s real sentiment—call `get_vibe_scale` first. One of: disaster, terrible, bad, subpar, underwhelming, meh, passable, decent, pleasant, good, very_good, really_liked_it, great, really_great, loved_it, really_loved_it, incredible, unforgettable, near_perfect, flawless. NEVER pass a numeric score.'
+      'Qualitative vibe ID from `get_vibe_scale` (call `get_vibe_scale` first for valid IDs, leading questions, note-saving defaults, and user anchors). NEVER read vibe labels aloud as multiple choice and NEVER ask for or pass a 1–10 number.'
     ),
   vibe_lean: z
     .enum(['lower', 'middle', 'upper'])
@@ -194,18 +225,35 @@ function buildCandidate(args: {
   };
 }
 
+function setOrDeleteOptionalString<T extends object, K extends keyof T>(obj: T, key: K, val: string | undefined) {
+  if (val === undefined) return;
+  const trimmed = val.trim();
+  if (trimmed) {
+    (obj as Record<string, unknown>)[key as string] = trimmed;
+  } else {
+    delete (obj as Record<string, unknown>)[key as string];
+  }
+}
+
 function applyNotesToPlaced(
   placed: PlacedSpot,
   notesArgs: { notes?: string; favorite_dishes?: string; private_notes?: string; tags?: string[] }
 ): PlacedSpot {
-  const patch: Partial<RestaurantEntry> = {};
-  if (notesArgs.notes !== undefined) patch.notes = notesArgs.notes.trim() || undefined;
-  if (notesArgs.favorite_dishes !== undefined) patch.favoriteDishes = notesArgs.favorite_dishes.trim() || undefined;
-  if (notesArgs.private_notes !== undefined) patch.privateNotes = notesArgs.private_notes.trim() || undefined;
-  if (notesArgs.tags !== undefined) patch.cuisines = normalizeStringList(notesArgs.tags) ?? [];
+  const hasChange =
+    notesArgs.notes !== undefined ||
+    notesArgs.favorite_dishes !== undefined ||
+    notesArgs.private_notes !== undefined ||
+    notesArgs.tags !== undefined;
+  if (!hasChange) return placed;
 
-  if (Object.keys(patch).length === 0) return placed;
-  const updatedEntry: RestaurantEntry = { ...placed.entry, ...patch };
+  const updatedEntry: RestaurantEntry = { ...placed.entry };
+  setOrDeleteOptionalString(updatedEntry, 'notes', notesArgs.notes);
+  setOrDeleteOptionalString(updatedEntry, 'favoriteDishes', notesArgs.favorite_dishes);
+  setOrDeleteOptionalString(updatedEntry, 'privateNotes', notesArgs.private_notes);
+  if (notesArgs.tags !== undefined) {
+    updatedEntry.cuisines = normalizeStringList(notesArgs.tags) ?? [];
+  }
+
   return {
     ...placed,
     entry: updatedEntry,
@@ -268,28 +316,33 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
           existing,
         });
 
+        const notes = args.notes !== undefined ? args.notes.trim() || undefined : existing?.notes;
+        const privateNotes =
+          args.private_notes !== undefined ? args.private_notes.trim() || undefined : existing?.privateNotes;
+        const recommendedBy = args.recommended_by?.trim() || existing?.recommendedBy;
+        const recommendedByUid = existing?.recommendedByUid;
+
         const bookmark: BookmarkEntry = {
           id: existing?.id ?? buildEntryId(candidate.placeId, category),
           placeId: candidate.placeId,
           name: candidate.name,
           formattedAddress: candidate.formattedAddress,
-          neighborhood: candidate.neighborhood,
-          city: candidate.city,
-          lat: candidate.lat,
-          lng: candidate.lng,
-          googleMapsUri: candidate.googleMapsUri,
-          priceLevel: candidate.priceLevel,
-          priceRange: candidate.priceRange,
+          ...(candidate.neighborhood !== undefined ? { neighborhood: candidate.neighborhood } : {}),
+          ...(candidate.city !== undefined ? { city: candidate.city } : {}),
+          ...(candidate.lat !== undefined ? { lat: candidate.lat } : {}),
+          ...(candidate.lng !== undefined ? { lng: candidate.lng } : {}),
+          ...(candidate.googleMapsUri !== undefined ? { googleMapsUri: candidate.googleMapsUri } : {}),
+          ...(candidate.priceLevel !== undefined ? { priceLevel: candidate.priceLevel } : {}),
+          ...(candidate.priceRange !== undefined ? { priceRange: candidate.priceRange } : {}),
           category,
           categories: candidate.categories,
           cuisines: candidate.cuisines,
-          primaryTypeDisplay: candidate.primaryTypeDisplay,
-          media: candidate.media,
-          notes: args.notes !== undefined ? args.notes.trim() || undefined : existing?.notes,
-          privateNotes:
-            args.private_notes !== undefined ? args.private_notes.trim() || undefined : existing?.privateNotes,
-          recommendedBy: args.recommended_by?.trim() ?? existing?.recommendedBy,
-          recommendedByUid: existing?.recommendedByUid,
+          ...(candidate.primaryTypeDisplay !== undefined ? { primaryTypeDisplay: candidate.primaryTypeDisplay } : {}),
+          ...(candidate.media !== undefined ? { media: candidate.media } : {}),
+          ...(notes !== undefined ? { notes } : {}),
+          ...(privateNotes !== undefined ? { privateNotes } : {}),
+          ...(recommendedBy !== undefined ? { recommendedBy } : {}),
+          ...(recommendedByUid !== undefined ? { recommendedByUid } : {}),
           createdAt: existing?.createdAt ?? now,
           updatedAt: now,
         };
@@ -343,9 +396,9 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
   server.registerTool(
     'update_spot',
     {
-      title: 'Update spot notes or metadata',
+      title: 'Update spot notes or chat note visibility',
       description:
-        'Update notes, favorite dishes, private notes, tags, price tier, city, or neighborhood on an existing ranked spot or bookmark without changing its rank.',
+        'Update notes, favorite dishes, private notes, tags, price tier, city, or neighborhood on an existing ranked spot or bookmark without changing its rank, and/or set `set_default_note_visibility` ("private" or "friends") for future AI-saved notes.',
       inputSchema: {
         target: z
           .enum(['auto', 'ranked', 'bookmark'])
@@ -356,19 +409,23 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
         name: z.string().optional().describe('Spot or title name.'),
         category: z.string().optional().describe('Category slug or label to disambiguate.'),
         city: z.string().optional().describe('City to help disambiguate lookup.'),
-        notes: z.string().max(5000).optional().describe('Updated public notes (pass "" to clear).'),
+        notes: z.string().max(5000).optional().describe('Updated list notes visible to friends (pass "" to clear).'),
         favorite_dishes: z.string().max(2000).optional().describe('Ranked spots only: favorite dishes or highlights ("" to clear).'),
         private_notes: z.string().max(5000).optional().describe('Private notes only you see ("" to clear).'),
         tags: z.array(z.string().max(60)).max(50).optional().describe('Replacement list of tags/cuisines/genres.'),
         price_level: z.number().int().min(0).max(4).optional().describe('Updated price tier (0 = free, 1–4 = $..$$$$).'),
         set_city: z.string().max(200).optional().describe('Update the spot’s city.'),
         set_neighborhood: z.string().max(200).optional().describe('Update the spot’s neighborhood.'),
+        set_default_note_visibility: z
+          .enum(['private', 'friends'])
+          .optional()
+          .describe('Save user preference for where AI chat notes default ("private" = only you, "friends" = list notes). Can be passed alone or alongside spot updates.'),
       },
       annotations: WRITE_IDEMPOTENT_ANNOTATIONS,
     },
     async (args) => {
       try {
-        const hasUpdate =
+        const hasSpotUpdate =
           args.notes !== undefined ||
           args.favorite_dishes !== undefined ||
           args.private_notes !== undefined ||
@@ -376,10 +433,20 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
           args.price_level !== undefined ||
           args.set_city !== undefined ||
           args.set_neighborhood !== undefined;
-        if (!hasUpdate) {
+        if (!hasSpotUpdate && args.set_default_note_visibility === undefined) {
           throw new Error(
-            'Provide at least one field to update: notes, favorite_dishes, private_notes, tags, price_level, set_city, or set_neighborhood.'
+            'Provide at least one field to update: notes, favorite_dishes, private_notes, tags, price_level, set_city, set_neighborhood, or set_default_note_visibility.'
           );
+        }
+
+        if (args.set_default_note_visibility !== undefined) {
+          await backend.setAiNoteVisibility(context.uid, args.set_default_note_visibility);
+        }
+        if (!hasSpotUpdate) {
+          return toJsonContent({
+            saved: true,
+            defaultNoteVisibility: args.set_default_note_visibility,
+          });
         }
 
         const state = await backend.getUserState(context.uid);
@@ -414,30 +481,25 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
         const now = Date.now();
         if (kind === 'ranked' && rankedMatch) {
           const before = formatSpotSummary(rankedMatch, true);
-          const updated: RestaurantEntry = {
-            ...rankedMatch,
-            ...(args.notes !== undefined ? { notes: args.notes.trim() || undefined } : {}),
-            ...(args.favorite_dishes !== undefined
-              ? { favoriteDishes: args.favorite_dishes.trim() || undefined }
-              : {}),
-            ...(args.private_notes !== undefined
-              ? { privateNotes: args.private_notes.trim() || undefined }
-              : {}),
-            ...(args.tags !== undefined ? { cuisines: normalizeStringList(args.tags) ?? [] } : {}),
-            ...(args.price_level !== undefined
-              ? {
-                  priceLevel: args.price_level,
-                  priceRange: args.price_level === rankedMatch.priceLevel ? rankedMatch.priceRange : undefined,
-                }
-              : {}),
-            ...(args.set_city !== undefined ? { city: args.set_city.trim() || undefined } : {}),
-            ...(args.set_neighborhood !== undefined
-              ? { neighborhood: args.set_neighborhood.trim() || undefined }
-              : {}),
-            updatedAt: now,
-          };
+          const updated: RestaurantEntry = { ...rankedMatch, updatedAt: now };
+          setOrDeleteOptionalString(updated, 'notes', args.notes);
+          setOrDeleteOptionalString(updated, 'favoriteDishes', args.favorite_dishes);
+          setOrDeleteOptionalString(updated, 'privateNotes', args.private_notes);
+          if (args.tags !== undefined) updated.cuisines = normalizeStringList(args.tags) ?? [];
+          if (args.price_level !== undefined) {
+            updated.priceLevel = args.price_level;
+            if (args.price_level !== rankedMatch.priceLevel) delete updated.priceRange;
+          }
+          setOrDeleteOptionalString(updated, 'city', args.set_city);
+          setOrDeleteOptionalString(updated, 'neighborhood', args.set_neighborhood);
+
           const saved = await backend.updateRankedSpot(context.uid, updated, state.restaurants, state.bookmarks);
-          return toJsonContent({ kind: 'ranked', before, spot: formatSpotSummary(saved, true) });
+          return toJsonContent({
+            kind: 'ranked',
+            ...(args.set_default_note_visibility ? { defaultNoteVisibility: args.set_default_note_visibility } : {}),
+            before,
+            spot: formatSpotSummary(saved, true),
+          });
         }
 
         const bm = bookmarkMatch!;
@@ -445,27 +507,24 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
           throw new Error('favorite_dishes is only supported on ranked spots, not bookmarks.');
         }
         const before = formatBookmarkSummary(bm, undefined, true);
-        const updated: BookmarkEntry = {
-          ...bm,
-          ...(args.notes !== undefined ? { notes: args.notes.trim() || undefined } : {}),
-          ...(args.private_notes !== undefined
-            ? { privateNotes: args.private_notes.trim() || undefined }
-            : {}),
-          ...(args.tags !== undefined ? { cuisines: normalizeStringList(args.tags) ?? [] } : {}),
-          ...(args.price_level !== undefined
-            ? {
-                priceLevel: args.price_level,
-                priceRange: args.price_level === bm.priceLevel ? bm.priceRange : undefined,
-              }
-            : {}),
-          ...(args.set_city !== undefined ? { city: args.set_city.trim() || undefined } : {}),
-          ...(args.set_neighborhood !== undefined
-            ? { neighborhood: args.set_neighborhood.trim() || undefined }
-            : {}),
-          updatedAt: now,
-        };
+        const updated: BookmarkEntry = { ...bm, updatedAt: now };
+        setOrDeleteOptionalString(updated, 'notes', args.notes);
+        setOrDeleteOptionalString(updated, 'privateNotes', args.private_notes);
+        if (args.tags !== undefined) updated.cuisines = normalizeStringList(args.tags) ?? [];
+        if (args.price_level !== undefined) {
+          updated.priceLevel = args.price_level;
+          if (args.price_level !== bm.priceLevel) delete updated.priceRange;
+        }
+        setOrDeleteOptionalString(updated, 'city', args.set_city);
+        setOrDeleteOptionalString(updated, 'neighborhood', args.set_neighborhood);
+
         const saved = await backend.updateBookmarkSpot(context.uid, updated, state.restaurants, state.bookmarks);
-        return toJsonContent({ kind: 'bookmark', before, bookmark: formatBookmarkSummary(saved, undefined, true) });
+        return toJsonContent({
+          kind: 'bookmark',
+          ...(args.set_default_note_visibility ? { defaultNoteVisibility: args.set_default_note_visibility } : {}),
+          before,
+          bookmark: formatBookmarkSummary(saved, undefined, true),
+        });
       } catch (err) {
         return toErrorContent(err);
       }
@@ -563,16 +622,20 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
     {
       title: 'Start interactive Side-by-Side ranking',
       description:
-        'Start ranking a new spot (or re-ranking an existing one) in a category using jelly’s interactive Side-by-Side comparison flow. ALWAYS call `search_catalog` first to disambiguate and fetch canonical `place_id` + metadata (unless already ranked/bookmarked or confirmed unlisted), AND call `get_vibe_scale` first to pass a qualitative `vibe` (+ optional `vibe_lean`); never pass a numeric score. Every ranking on a non-empty list goes through Side-by-Side (`start_ranking` → `answer_ranking_comparison`).',
+        'Start ranking a new spot (or re-ranking an existing one) in a category using jelly’s interactive Side-by-Side comparison flow. ALWAYS call `search_catalog` (to get canonical `place_id` + metadata) AND `get_vibe_scale` first, and ask 1–2 short leading questions so you can pass an accurate qualitative `vibe` (+ optional `vibe_lean`) and automatically distill what the user shared into `noteSaving.targetField` (`private_notes` or `notes`, plus `favorite_dishes`). Never pass a numeric score; every ranking on a non-empty list goes through Side-by-Side.',
       inputSchema: {
         category: z.string().describe('Category slug or label (e.g. "restaurants", "movies", "board_games").'),
         name: z.string().min(1).max(200).describe('Spot or title name.'),
         ...vibeInputSchema,
         place_id: z.string().max(300).optional().describe('Canonical placeId from `search_catalog` when available.'),
         tags: z.array(z.string().max(60)).max(50).optional().describe('Cuisine, genre, vibe, or game type tags.'),
-        notes: z.string().max(5000).optional().describe('Optional public notes.'),
-        favorite_dishes: z.string().max(2000).optional().describe('Optional favorite dishes or highlights.'),
-        private_notes: z.string().max(5000).optional().describe('Optional private notes.'),
+        notes: z.string().max(5000).optional().describe('List notes visible to friends (auto-fill when `noteSaving.targetField` is "notes").'),
+        favorite_dishes: z.string().max(2000).optional().describe('Favorite dishes or highlights mentioned by the user.'),
+        private_notes: z.string().max(5000).optional().describe('Private notes only the user sees (auto-fill when `noteSaving.targetField` is "private_notes").'),
+        set_default_note_visibility: z
+          .enum(['private', 'friends'])
+          .optional()
+          .describe('Optionally persist the user’s default chat note visibility preference if they already stated it.'),
         city: z.string().max(200).optional().describe('Optional city.'),
         neighborhood: z.string().max(200).optional().describe('Optional neighborhood.'),
         formatted_address: z.string().max(500).optional().describe('Optional address or subtitle.'),
@@ -589,6 +652,10 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
         const vibeId = resolveVibe(args.vibe);
         const gutRating = vibeToRating(vibeId, args.vibe_lean ?? 'middle');
         const state = await backend.getUserState(context.uid);
+        if (args.set_default_note_visibility !== undefined) {
+          await backend.setAiNoteVisibility(context.uid, args.set_default_note_visibility);
+        }
+        const effectiveNoteVisibility = args.set_default_note_visibility ?? state.profile.aiNoteVisibility;
         const now = Date.now();
 
         const existingRanked = state.restaurants.find(
@@ -642,15 +709,21 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
             state.bookmarks,
             removeBookmarkId
           );
+          const placementSummary = buildPlacementSummary(committed.restaurants, committed.entry);
           return toJsonContent({
             status: 'placed',
             reranked: Boolean(existingRanked),
             rank: committed.position,
             comparisonsDone: 0,
             bookmarkRemoved: Boolean(removeBookmarkId),
-            placement: buildPlacementSummary(committed.restaurants, committed.entry),
+            noteVisibilityDefault: effectiveNoteVisibility ?? null,
+            placement: placementSummary,
             spot: formatSpotSummary(committed.entry, true),
-            postRankingGuidance: POST_RANKING_GUIDANCE,
+            postRankingGuidance: buildPostRankingGuidance(
+              committed.entry,
+              effectiveNoteVisibility,
+              placementSummary.canPostPublicReview
+            ),
           });
         }
 
@@ -667,24 +740,30 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
             state.bookmarks,
             removeBookmarkId
           );
+          const placementSummary = buildPlacementSummary(committed.restaurants, committed.entry);
           return toJsonContent({
             status: 'placed',
             reranked: Boolean(existingRanked),
             rank: committed.position,
             comparisonsDone: 0,
             bookmarkRemoved: Boolean(removeBookmarkId),
-            placement: buildPlacementSummary(committed.restaurants, committed.entry),
+            noteVisibilityDefault: effectiveNoteVisibility ?? null,
+            placement: placementSummary,
             spot: formatSpotSummary(committed.entry, true),
-            postRankingGuidance: POST_RANKING_GUIDANCE,
+            postRankingGuidance: buildPostRankingGuidance(
+              committed.entry,
+              effectiveNoteVisibility,
+              placementSummary.canPostPublicReview
+            ),
           });
         }
 
         const noteOverrides =
           args.notes !== undefined || args.favorite_dishes !== undefined || args.private_notes !== undefined
             ? {
-                ...(args.notes !== undefined ? { notes: args.notes.trim() || undefined } : {}),
-                ...(args.favorite_dishes !== undefined ? { favoriteDishes: args.favorite_dishes.trim() || undefined } : {}),
-                ...(args.private_notes !== undefined ? { privateNotes: args.private_notes.trim() || undefined } : {}),
+                ...(args.notes !== undefined ? { notes: args.notes.trim() } : {}),
+                ...(args.favorite_dishes !== undefined ? { favoriteDishes: args.favorite_dishes.trim() } : {}),
+                ...(args.private_notes !== undefined ? { privateNotes: args.private_notes.trim() } : {}),
               }
             : undefined;
 
@@ -695,7 +774,7 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
           placement,
           poolIds: pool.map((p) => p.id),
           searchState,
-          removeBookmarkId,
+          ...(removeBookmarkId !== undefined ? { removeBookmarkId } : {}),
           ...(noteOverrides ? { noteOverrides } : {}),
           createdAt: now,
           expiresAt: now + RANKING_SESSION_TTL_MS,
@@ -821,15 +900,21 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
         );
         await backend.deleteRankingSession(context.uid, session.id);
 
+        const placementSummary = buildPlacementSummary(committed.restaurants, committed.entry);
         return toJsonContent({
           status: 'placed',
           rank: committed.position,
           confidencePct: confidence,
           comparisonsDone: nextState.completedComparisons,
           bookmarkRemoved: Boolean(session.removeBookmarkId),
-          placement: buildPlacementSummary(committed.restaurants, committed.entry),
+          noteVisibilityDefault: state.profile.aiNoteVisibility ?? null,
+          placement: placementSummary,
           spot: formatSpotSummary(committed.entry, true),
-          postRankingGuidance: POST_RANKING_GUIDANCE,
+          postRankingGuidance: buildPostRankingGuidance(
+            committed.entry,
+            state.profile.aiNoteVisibility,
+            placementSummary.canPostPublicReview
+          ),
         });
       } catch (err) {
         return toErrorContent(err);

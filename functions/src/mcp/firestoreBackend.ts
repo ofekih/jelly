@@ -52,27 +52,6 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-
-/** Recursively drops `undefined` object fields & array items while keeping Firestore sentinels intact. */
-function stripUndefinedDeep<T>(value: T): T {
-  if (Array.isArray(value)) {
-    return value.filter((item) => item !== undefined).map((item) => stripUndefinedDeep(item)) as unknown as T;
-  }
-  if (isPlainObject(value)) {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      if (v !== undefined) out[k] = stripUndefinedDeep(v);
-    }
-    return out as T;
-  }
-  return value;
-}
-
 function stableStringify(value: unknown): string {
   return JSON.stringify(value, (_key, v) =>
     v && typeof v === 'object' && !Array.isArray(v)
@@ -392,6 +371,10 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
       email: typeof userData.email === 'string' ? userData.email : undefined,
       defaultCity: typeof userData.defaultCity === 'string' ? userData.defaultCity : undefined,
       linearRatingScale: typeof userData.linearRatingScale === 'boolean' ? userData.linearRatingScale : undefined,
+      aiNoteVisibility:
+        userData.aiNoteVisibility === 'private' || userData.aiNoteVisibility === 'friends'
+          ? userData.aiNoteVisibility
+          : undefined,
       followingIds: extractFollowingIds(userData, profileData).filter((id) => id !== uid),
       photoURL:
         (typeof userData.customPhotoURL === 'string' && userData.customPhotoURL) ||
@@ -639,8 +622,8 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     else profileUpdate.photoURL = FieldValue.delete();
 
     await Promise.all([
-      db.doc(`sharedLists/${uid}`).set(stripUndefinedDeep(sharedPayload), { merge: true }),
-      db.doc(`profiles/${uid}`).set(stripUndefinedDeep(profileUpdate), { merge: true }),
+      db.doc(`sharedLists/${uid}`).set(sharedPayload, { merge: true }),
+      db.doc(`profiles/${uid}`).set(profileUpdate, { merge: true }),
     ]);
   }
 
@@ -884,7 +867,7 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     searchCatalog,
 
     async saveBookmark(uid, bookmark, allRestaurants, allBookmarks) {
-      await db.doc(`users/${uid}/bookmarks/${bookmark.id}`).set(stripUndefinedDeep(bookmark));
+      await db.doc(`users/${uid}/bookmarks/${bookmark.id}`).set(bookmark);
       const nextBookmarks = [bookmark, ...allBookmarks.filter((b) => b.id !== bookmark.id)];
       await republishPublicDocs(uid, allRestaurants, nextBookmarks);
       return bookmark;
@@ -897,17 +880,21 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     },
 
     async updateRankedSpot(uid, updated, allRestaurants, allBookmarks) {
-      await db.doc(`users/${uid}/restaurants/${updated.id}`).set(stripUndefinedDeep(updated));
+      await db.doc(`users/${uid}/restaurants/${updated.id}`).set(updated);
       const nextRestaurants = allRestaurants.map((r) => (r.id === updated.id ? updated : r));
       await republishPublicDocs(uid, nextRestaurants, allBookmarks);
       return updated;
     },
 
     async updateBookmarkSpot(uid, updated, allRestaurants, allBookmarks) {
-      await db.doc(`users/${uid}/bookmarks/${updated.id}`).set(stripUndefinedDeep(updated));
+      await db.doc(`users/${uid}/bookmarks/${updated.id}`).set(updated);
       const nextBookmarks = allBookmarks.map((b) => (b.id === updated.id ? updated : b));
       await republishPublicDocs(uid, allRestaurants, nextBookmarks);
       return updated;
+    },
+
+    async setAiNoteVisibility(uid, visibility) {
+      await db.doc(`users/${uid}`).set({ aiNoteVisibility: visibility, updatedAt: Date.now() }, { merge: true });
     },
 
     async saveReview(uid, placeKey, text, score) {
@@ -955,7 +942,7 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     async commitPlacedSpot(uid, previousRestaurants, placed, allBookmarks, removeBookmarkId) {
       const changed = changedDocs(placed.restaurants, previousRestaurants);
       const ops: Array<(batch: WriteBatch) => void> = changed.map((item) => (batch) => {
-        batch.set(db.doc(`users/${uid}/restaurants/${item.id}`), stripUndefinedDeep(item));
+        batch.set(db.doc(`users/${uid}/restaurants/${item.id}`), item);
       });
       if (placed.removedId) {
         ops.push((batch) => batch.delete(db.doc(`users/${uid}/restaurants/${placed.removedId}`)));
@@ -976,7 +963,7 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
       const nextCat = nextRestaurants.filter((r) => r.category === category);
       const changed = changedDocs(nextCat, prevCat);
       const ops: Array<(batch: WriteBatch) => void> = changed.map((item) => (batch) => {
-        batch.set(db.doc(`users/${uid}/restaurants/${item.id}`), stripUndefinedDeep(item));
+        batch.set(db.doc(`users/${uid}/restaurants/${item.id}`), item);
       });
       await commitOps(db, ops);
       await republishPublicDocs(uid, nextRestaurants, allBookmarks);
@@ -1013,7 +1000,7 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     },
 
     async createRankingSession(session: RankingSessionState) {
-      await db.doc(`mcpRankingSessions/${session.id}`).set(stripUndefinedDeep(session));
+      await db.doc(`mcpRankingSessions/${session.id}`).set(session);
     },
 
     async getRankingSession(uid: string, sessionId: string) {
@@ -1024,7 +1011,7 @@ export function createFirestoreBackend(db: Firestore, secrets: SearchSecrets): J
     },
 
     async updateRankingSession(session: RankingSessionState) {
-      await db.doc(`mcpRankingSessions/${session.id}`).set(stripUndefinedDeep(session));
+      await db.doc(`mcpRankingSessions/${session.id}`).set(session);
     },
 
     async deleteRankingSession(uid: string, sessionId: string) {

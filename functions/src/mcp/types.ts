@@ -1,4 +1,5 @@
 import type {
+  AiNoteVisibility,
   BookmarkEntry,
   ItemPrice,
   MediaInfo,
@@ -32,6 +33,7 @@ export interface UserProfileSummary {
   email?: string;
   defaultCity?: string;
   linearRatingScale?: boolean;
+  aiNoteVisibility?: AiNoteVisibility;
   followingIds: string[];
   photoURL?: string;
 }
@@ -150,6 +152,7 @@ export interface JellyMcpBackend {
     allRestaurants: RestaurantEntry[],
     allBookmarks: BookmarkEntry[]
   ): Promise<BookmarkEntry>;
+  setAiNoteVisibility(uid: string, visibility: AiNoteVisibility): Promise<void>;
   saveReview(uid: string, placeKey: string, text: string, score: number): Promise<SpotReviewItem>;
   deleteReview(uid: string, placeKey: string): Promise<boolean>;
   commitPlacedSpot(

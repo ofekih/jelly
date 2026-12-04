@@ -99,6 +99,7 @@ export function registerReadTools(server: McpServer, backend: JellyMcpBackend, c
             displayName: state.profile.displayName ?? context.displayName,
             handle: state.profile.handle,
             defaultCity: state.profile.defaultCity,
+            aiNoteVisibility: state.profile.aiNoteVisibility ?? null,
             followingCount: state.profile.followingIds.length,
           },
           totals: {
@@ -470,7 +471,7 @@ export function registerReadTools(server: McpServer, backend: JellyMcpBackend, c
     {
       title: 'Get verbal vibe scale for a category',
       description:
-        'Get jelly’s 20 ordered verbal vibe descriptions (from lowest to highest, tailored to the category) and qualitative examples from the user’s own list so you can match real sentiment to a `vibe` before calling `start_ranking` or `rank_spot_direct`.',
+        'Get jelly’s 20 ordered verbal vibe descriptions (tailored to the category), interview leading questions, note-saving defaults, and qualitative examples from the user’s own list before calling `start_ranking`.',
       inputSchema: {
         category: z
           .string()
@@ -483,7 +484,7 @@ export function registerReadTools(server: McpServer, backend: JellyMcpBackend, c
         const category = resolveCategory(rawCat);
         const state = await backend.getUserState(context.uid);
         const rankedInCategory = getCategoryList(state.restaurants, category);
-        return toJsonContent(getVibeScaleForCategory(category, rankedInCategory));
+        return toJsonContent(getVibeScaleForCategory(category, rankedInCategory, state.profile.aiNoteVisibility));
       } catch (err) {
         return toErrorContent(err);
       }

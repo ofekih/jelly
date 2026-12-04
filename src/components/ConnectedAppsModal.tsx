@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AudioLines, Check, ChevronDown, Copy, ExternalLink, LogIn, Trash2 } from 'lucide-react';
+import { AudioLines, Check, ChevronDown, Copy, ExternalLink, Lock, LogIn, Trash2, Users } from 'lucide-react';
 import { auth, IS_EMULATOR } from '../firebase';
+import type { AiNoteVisibility } from '../types';
 import {
   AI_CLIENT_GUIDES,
   AI_TRY_PROMPTS,
@@ -26,6 +27,8 @@ interface ConnectedAppsModalProps {
   onClose: () => void;
   isSignedIn: boolean;
   onSignIn?: () => void;
+  aiNoteVisibility?: AiNoteVisibility | null;
+  onAiNoteVisibilityChange?: (visibility: AiNoteVisibility) => void;
 }
 
 function formatShortDate(ms: number): string {
@@ -42,6 +45,8 @@ export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({
   onClose,
   isSignedIn,
   onSignIn,
+  aiNoteVisibility = null,
+  onAiNoteVisibilityChange,
 }) => {
   const [clients, setClients] = useState<ConnectedAppGrant[]>([]);
   const [loading, setLoading] = useState(false);
@@ -141,6 +146,59 @@ export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({
 
   if (!isOpen) return null;
 
+  const chatNotesCard =
+    isSignedIn && onAiNoteVisibilityChange ? (
+      <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/70 dark:border-zinc-800 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+            Chat notes
+          </div>
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            Where assistant notes go
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {(
+            [
+              { id: 'private' as const, label: 'Private', sub: 'Only you', Icon: Lock },
+              { id: 'friends' as const, label: 'List note', sub: 'Visible to friends', Icon: Users },
+            ]
+          ).map(({ id, label, sub, Icon }) => {
+            const active = aiNoteVisibility === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onAiNoteVisibilityChange(id)}
+                className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                  active
+                    ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-500 text-zinc-900 dark:text-zinc-100 shadow-2xs ring-1 ring-emerald-500/30'
+                    : 'bg-white/70 dark:bg-zinc-900/50 border-zinc-200/80 dark:border-zinc-700/80 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-600'
+                }`}
+              >
+                <Icon
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    active ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400'
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold leading-tight">{label}</div>
+                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">{sub}</div>
+                </div>
+                {active && <Check className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />}
+              </button>
+            );
+          })}
+        </div>
+        {!aiNoteVisibility && (
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+            Your assistant will ask once on your first ranking—or pick a default now.
+          </p>
+        )}
+      </div>
+    ) : null;
+
   return (
     <>
       <Sheet onClose={onClose} maxWidthClassName="max-w-md sm:max-w-lg" maxHeightClassName="max-h-[88vh]">
@@ -172,7 +230,7 @@ export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({
                 </div>
               )}
 
-              {/* Active connections surfaced first for returning users */}
+              {/* Active connections & Chat notes default for returning users */}
               {hasConnected && (
                 <div className="space-y-2">
                   <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
@@ -218,6 +276,8 @@ export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({
                   </div>
                 </div>
               )}
+
+              {hasConnected && chatNotesCard}
 
               {/* Collapsible toggle when already connected */}
               {hasConnected && (
@@ -323,6 +383,8 @@ export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({
                   ))}
                 </div>
               </div>
+
+              {!hasConnected && chatNotesCard}
 
               {/* Loading / error / empty state footer when signed in with no connected apps */}
               {isSignedIn && !hasConnected && (loading || error) && (

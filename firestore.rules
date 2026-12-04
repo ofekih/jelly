@@ -25,6 +25,7 @@ rules_version = '2';
 //   - friends: list<map> (optional, <= 200 items) - lightweight friend metadata objects
 //   - customPhotoURL: string (optional) - uploaded profile picture: a download URL of the
 //     owner's own `profilePhotos/{uid}/…` file in Storage (see isOwnUploadedPhoto)
+//   - aiNoteVisibility: string (optional, 'private' | 'friends') - default visibility for notes saved by AI assistants
 //
 // Collection: users/{userId}/restaurants
 // Document ID: {restaurantId}
@@ -306,6 +307,7 @@ service cloud.firestore {
         (!('darkMode' in data) || data.darkMode == null || data.darkMode is bool) &&
         (!('linearRatingScale' in data) || data.linearRatingScale == null || data.linearRatingScale is bool) &&
         (!('useCurrentLocation' in data) || data.useCurrentLocation == null || data.useCurrentLocation is bool) &&
+        (!('aiNoteVisibility' in data) || data.aiNoteVisibility == null || data.aiNoteVisibility in ['private', 'friends']) &&
         (!('updatedAt' in data) || data.updatedAt == null || data.updatedAt is number || data.updatedAt is timestamp) &&
         (!('createdAt' in data) || data.createdAt == null || data.createdAt is number || data.createdAt is timestamp);
     }

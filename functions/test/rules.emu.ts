@@ -120,6 +120,15 @@ describe('profile photos', () => {
     }
   });
 
+  it('users/{uid}.aiNoteVisibility allows private, friends, or null and rejects other values', async () => {
+    await assertSucceeds(setDoc(doc(as('alice'), 'users/alice'), { aiNoteVisibility: 'private' }));
+    await assertSucceeds(setDoc(doc(as('alice'), 'users/alice'), { aiNoteVisibility: 'friends' }));
+    await assertSucceeds(setDoc(doc(as('alice'), 'users/alice'), { aiNoteVisibility: null }));
+    for (const badVal of ['public', 'everyone', 123, true]) {
+      await assertFails(setDoc(doc(as('alice'), 'users/alice'), { aiNoteVisibility: badVal }));
+    }
+  });
+
   it('profiles/{uid}.photoURL is the Google photo or your own upload', async () => {
     await assertSucceeds(setDoc(doc(as('alice'), 'profiles/alice'), { ...validProfile, photoURL: google }));
     await assertSucceeds(setDoc(doc(as('alice'), 'profiles/alice'), { ...validProfile, photoURL: storageURL('alice') }));

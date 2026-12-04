@@ -345,6 +345,9 @@ function createFakeBackend(): {
       state.bookmarks = state.bookmarks.map((b) => (b.id === updated.id ? updated : b));
       return updated;
     },
+    async setAiNoteVisibility(_uid, visibility) {
+      state.profile.aiNoteVisibility = visibility;
+    },
     async saveReview(uid, placeKey, text, score) {
       const list = reviews.get(placeKey) ?? [];
       const existing = list.find((r) => r.uid === uid);
@@ -539,6 +542,9 @@ describe('jelly MCP server tools & prompts', () => {
     expect(vibeScale.userAnchors.length).toBeGreaterThan(0);
     expect(vibeScale.userAnchors[0]).not.toHaveProperty('score');
     expect(vibeScale.userAnchors[0]).not.toHaveProperty('rank');
+    expect(vibeScale.interviewRules.length).toBeGreaterThan(0);
+    expect(vibeScale.conversationPrompts.leadingQuestions.length).toBeGreaterThan(0);
+    expect(vibeScale.noteSaving).toMatchObject({ defaultVisibility: null, targetField: 'private_notes' });
 
     const catalog = parseToolJson(
       await client.callTool({ name: 'search_catalog', arguments: { category: 'movies', query: 'Dune' } })
@@ -580,6 +586,12 @@ describe('jelly MCP server tools & prompts', () => {
 
   it('executes bookmark, update, review, ranking, reorder, and delete write tools', async () => {
     const { client } = await connectClient(fake.backend, true);
+
+    const toolsList = await client.listTools();
+    const startTool = toolsList.tools.find((t) => t.name === 'start_ranking');
+    const vibeDesc = (startTool?.inputSchema as any)?.properties?.vibe?.description ?? '';
+    expect(vibeDesc).not.toContain('really_liked_it');
+    expect(vibeDesc).toContain('get_vibe_scale');
 
     // Save bookmark & idempotent update
     const bm1 = parseToolJson(
@@ -672,11 +684,17 @@ describe('jelly MCP server tools & prompts', () => {
     });
     expect(final.placement.below?.name).toBe('Nopa');
 
-    // Start ranking in empty category (movies) -> #1 immediately
+    // Start ranking in empty category (movies) -> #1 immediately, auto-saves private notes & quotes draft guidance
     const firstMovie = parseToolJson(
       await client.callTool({
         name: 'start_ranking',
-        arguments: { category: 'movies', name: 'Dune', place_id: 'tmdb:movie:438631', vibe: 'incredible' },
+        arguments: {
+          category: 'movies',
+          name: 'Dune',
+          place_id: 'tmdb:movie:438631',
+          vibe: 'incredible',
+          private_notes: 'Stunning sound design on IMAX',
+        },
       })
     );
     expect(firstMovie.status).toBe('placed');
@@ -684,6 +702,24 @@ describe('jelly MCP server tools & prompts', () => {
     expect(firstMovie.rank).toBe(1);
     expect(firstMovie.bookmarkRemoved).toBe(true);
     expect(firstMovie.placement.totalInList).toBe(1);
+    expect(firstMovie.spot.privateNotes).toBe('Stunning sound design on IMAX');
+    expect(firstMovie.noteVisibilityDefault).toBeNull();
+    expect(firstMovie.postRankingGuidance).toContain('Ask ONCE');
+    expect(firstMovie.postRankingGuidance).toContain('QUOTE it in full');
+
+    // Ask-once default persisted via update_spot alone and moved on next spot
+    const setDefaultOnly = parseToolJson(
+      await client.callTool({
+        name: 'update_spot',
+        arguments: { set_default_note_visibility: 'friends' },
+      })
+    );
+    expect(setDefaultOnly).toMatchObject({ saved: true, defaultNoteVisibility: 'friends' });
+
+    const vibeAfterDefault = parseToolJson(
+      await client.callTool({ name: 'get_vibe_scale', arguments: { category: 'restaurants' } })
+    );
+    expect(vibeAfterDefault.noteSaving).toMatchObject({ defaultVisibility: 'friends', targetField: 'notes' });
 
     // Reorder spot
     const reordered = parseToolJson(

@@ -18,6 +18,7 @@ import { priceHint, queueMissingPrices, queuePrice, queueStalePrices, runPriceJo
 import { appHtml, cardHeading, listPreview, parseSharePath, previewMeta, siteOrigin, withShareMeta } from './sharePage';
 
 initializeApp();
+getFirestore().settings({ ignoreUndefinedProperties: true });
 
 /** Feedback & bug reports from the app → GitHub issues (see `feedback.ts`) */
 export { onFeedbackCreated } from './feedback';

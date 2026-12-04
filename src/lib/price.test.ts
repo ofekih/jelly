@@ -117,9 +117,8 @@ describe('mergePrice', () => {
   });
   it('keeps a stored tier and takes a fresh range only when it came with that tier', () => {
     expect(mergePrice({ priceLevel: 2 }, { priceLevel: 2, priceRange: r1 })).toEqual({ priceLevel: 2, priceRange: r1 });
-    expect(mergePrice({ priceLevel: 3 }, { priceLevel: 2, priceRange: r1 })).toEqual({
+    expect(mergePrice({ priceLevel: 3 }, { priceLevel: 2, priceRange: r1 })).toStrictEqual({
       priceLevel: 3,
-      priceRange: undefined,
     });
     expect(mergePrice({ priceLevel: 3, priceRange: r2 }, { priceLevel: 2, priceRange: r1 })).toEqual({
       priceLevel: 3,

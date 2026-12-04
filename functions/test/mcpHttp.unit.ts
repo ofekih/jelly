@@ -64,6 +64,9 @@ function makeMinimalBackend(): JellyMcpBackend {
     async updateBookmarkSpot(_uid, updated) {
       return updated;
     },
+    async setAiNoteVisibility(_uid, visibility) {
+      state.profile.aiNoteVisibility = visibility;
+    },
     async saveReview() {
       throw new Error('unused');
     },

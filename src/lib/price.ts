@@ -147,10 +147,16 @@ export function formatPrice(info: PriceInfo, options: { locale?: string } = {}):
  * taken when it came with that same tier, so a range never contradicts the tier shown next to it.
  */
 export function mergePrice(stored: PriceInfo | undefined, fresh: PriceInfo): PriceInfo {
-  if (!stored) return { priceLevel: fresh.priceLevel, priceRange: fresh.priceRange };
-  const priceLevel = stored.priceLevel ?? fresh.priceLevel;
-  const freshFits = fresh.priceRange !== undefined && fresh.priceLevel === priceLevel;
-  return { priceLevel, priceRange: freshFits ? fresh.priceRange : stored.priceRange };
+  const priceLevel = stored ? stored.priceLevel ?? fresh.priceLevel : fresh.priceLevel;
+  const priceRange = !stored
+    ? fresh.priceRange
+    : fresh.priceRange !== undefined && fresh.priceLevel === priceLevel
+    ? fresh.priceRange
+    : stored.priceRange;
+  return {
+    ...(priceLevel !== undefined ? { priceLevel } : {}),
+    ...(priceRange !== undefined ? { priceRange } : {}),
+  };
 }
 
 /** Whether a place ID came from Google Places (not a manual, OpenStreetMap or title entry). */

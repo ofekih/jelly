@@ -34,6 +34,9 @@ export type SpotCategory =
 /** Top-level groups of lists (Eat · Explore · Travel · Watch · Read · Play); only one group's lists are shown at a time. */
 export type SpotGroup = 'eat' | 'explore' | 'travel' | 'watch' | 'read' | 'play';
 
+/** Default visibility for notes saved by connected AI assistants ('private' = only you, 'friends' = list notes). */
+export type AiNoteVisibility = 'private' | 'friends';
+
 export const ALL_GROUPS: SpotGroup[] = ['eat', 'explore', 'travel', 'watch', 'read', 'play'];
 
 export const GROUP_CATEGORIES: Record<SpotGroup, SpotCategory[]> = {
