@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   getRedirectResult,
   onAuthStateChanged,
@@ -10,6 +10,7 @@ import {
 import { Check, Eye, Lock, Pencil, ShieldCheck } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
 import { readLocalSettings } from '../lib/localSettings';
+import { markOAuthRequestCompleted } from '../lib/oauthConsentReturn';
 import { JellyBeanIcon } from './JellyBeanIcon';
 
 interface AuthRequestDetails {
@@ -20,7 +21,11 @@ interface AuthRequestDetails {
   expiresAt: number;
 }
 
-export const McpConsentPage: React.FC = () => {
+interface McpConsentPageProps {
+  onReturnToApp?: () => void;
+}
+
+export const McpConsentPage: React.FC<McpConsentPageProps> = ({ onReturnToApp }) => {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [requestInfo, setRequestInfo] = useState<AuthRequestDetails | null>(null);
@@ -29,6 +34,11 @@ export const McpConsentPage: React.FC = () => {
   const [submitting, setSubmitting] = useState<'allow' | 'deny' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+  const handedOffRef = useRef(false);
+  const leftAfterHandoffRef = useRef(false);
+  const returnedRef = useRef(false);
+  const onReturnToAppRef = useRef(onReturnToApp);
+  onReturnToAppRef.current = onReturnToApp;
 
   const requestId = new URLSearchParams(window.location.search).get('request') || '';
 
@@ -45,6 +55,53 @@ export const McpConsentPage: React.FC = () => {
       setUser(u);
       setAuthReady(true);
     });
+  }, []);
+
+  useEffect(() => {
+    const returnIfResumed = () => {
+      if (!handedOffRef.current || !leftAfterHandoffRef.current || returnedRef.current) return;
+      returnedRef.current = true;
+      if (onReturnToAppRef.current) {
+        onReturnToAppRef.current();
+      } else {
+        window.location.replace('/');
+      }
+    };
+
+    const markLeft = () => {
+      if (handedOffRef.current) leftAfterHandoffRef.current = true;
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        markLeft();
+      } else if (document.visibilityState === 'visible') {
+        returnIfResumed();
+      }
+    };
+
+    const handleFocus = () => returnIfResumed();
+
+    const handlePageShow = (e: PageTransitionEvent) => {
+      if (handedOffRef.current && (e.persisted || leftAfterHandoffRef.current)) {
+        leftAfterHandoffRef.current = true;
+        returnIfResumed();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', markLeft);
+    window.addEventListener('blur', markLeft);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('pageshow', handlePageShow);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', markLeft);
+      window.removeEventListener('blur', markLeft);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('pageshow', handlePageShow);
+    };
   }, []);
 
   useEffect(() => {
@@ -114,6 +171,12 @@ export const McpConsentPage: React.FC = () => {
       if (!res.ok || !data.redirectUrl) {
         throw new Error(data.error || 'Could not complete authorization.');
       }
+      // If the callback opens a native app via App/Universal Links, the PWA stays alive in the background.
+      // Mark this request done and rewrite history to '/' so resuming or reloading lands on jelly.
+      markOAuthRequestCompleted(requestId);
+      handedOffRef.current = true;
+      leftAfterHandoffRef.current = false;
+      window.history.replaceState(null, '', '/');
       window.location.replace(data.redirectUrl);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Something went wrong.');
