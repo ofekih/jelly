@@ -25,6 +25,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Private notes (only you) on every spot – view and edit them alongside list notes, and choose whether assistant chat notes stay private or share with friends',
       'Ask your lists anything in chat: browse rankings, want-to-try spots, recommendations for you, or plan where to go with friends',
       'Set up or revoke connected assistants anytime in Profile › Use with Gemini & Claude (or in Settings)',
+      'Now listed in the official Claude Connectors Directory as eatwithjelly – connect in one tap from Use with Gemini & Claude',
     ],
   },
   {

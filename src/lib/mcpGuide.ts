@@ -13,23 +13,24 @@ export interface AiClientGuide {
 }
 
 export const MCP_SERVER_URL = 'https://eatwithjelly.com/mcp';
+export const CLAUDE_DIRECTORY_URL = 'https://claude.ai/directory/eatwithjelly';
 
 export const AI_CLIENT_GUIDES: AiClientGuide[] = [
+  {
+    id: 'claude',
+    label: 'Claude',
+    steps: [
+      { before: 'Tap ', highlight: 'Open in Claude Directory', after: ' below, or search “eatwithjelly” in Claude Connectors.' },
+      { before: 'Sign in with Google and allow ', highlight: 'Read & Write', after: ' (recommended).' },
+      { before: 'Prefer manual setup? Paste your jelly link under ', highlight: 'Add custom connector', after: '.' },
+    ],
+  },
   {
     id: 'gemini',
     label: 'Gemini',
     steps: [
       { before: 'Open ', highlight: 'Gemini Settings › Connected apps', after: ' (or Extensions).' },
       { before: 'Choose ', highlight: 'Add custom connector', after: ' and paste your jelly link.' },
-      { before: 'Sign in with Google and allow ', highlight: 'Read & Write', after: ' (recommended).' },
-    ],
-  },
-  {
-    id: 'claude',
-    label: 'Claude',
-    steps: [
-      { before: 'Open ', highlight: 'Claude Settings › Connectors', after: '.' },
-      { before: 'Tap ', highlight: 'Add custom connector', after: ', name it jelly, and paste your link.' },
       { before: 'Sign in with Google and allow ', highlight: 'Read & Write', after: ' (recommended).' },
     ],
   },

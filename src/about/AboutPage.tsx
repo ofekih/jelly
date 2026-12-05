@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, MessageCircleHeart, Scale, Sparkles, Swords } from 'lucide-react';
 import { JellyBeanIcon } from '../components/JellyBeanIcon';
-import { AI_CLIENT_GUIDES, AI_TRY_PROMPTS, MCP_SERVER_URL, buildCursorInstallHref, type AiClientId } from '../lib/mcpGuide';
+import { AI_CLIENT_GUIDES, AI_TRY_PROMPTS, CLAUDE_DIRECTORY_URL, MCP_SERVER_URL, buildCursorInstallHref, type AiClientId } from '../lib/mcpGuide';
 import { RATING_TIERS } from '../lib/ratingTiers';
 import { CATEGORY_EMOJI, CATEGORY_LABEL, GROUP_CATEGORIES } from '../types';
 import { BucketsDemo } from './demos/BucketsDemo';
@@ -63,7 +63,7 @@ const A: React.FC<{ href: string; children: React.ReactNode }> = ({ href, childr
 );
 
 const AboutAiSetupCard: React.FC = () => {
-  const [selectedApp, setSelectedApp] = useState<AiClientId>('gemini');
+  const [selectedApp, setSelectedApp] = useState<AiClientId>('claude');
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedPromptIdx, setCopiedPromptIdx] = useState<number | null>(null);
   const activeGuide = AI_CLIENT_GUIDES.find((g) => g.id === selectedApp) ?? AI_CLIENT_GUIDES[0];
@@ -138,6 +138,16 @@ const AboutAiSetupCard: React.FC = () => {
             </li>
           ))}
         </ol>
+        {selectedApp === 'claude' && (
+          <a
+            href={CLAUDE_DIRECTORY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-full bg-jade-600 px-4 py-2 text-xs font-semibold text-white hover:bg-jade-700 dark:bg-jade-500 dark:text-jade-950 transition-colors"
+          >
+            Open in Claude Directory <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        )}
         {selectedApp === 'cursor' && (
           <a
             href={buildCursorInstallHref(MCP_SERVER_URL)}
@@ -557,10 +567,19 @@ export const AboutPage: React.FC = () => (
 
       <Section id="ai" eyebrow="Voice & AI" title="Talk to your lists in Gemini or Claude">
         <p>
-          Connect jelly to Gemini, Claude, or ChatGPT to talk to your lists. Walk out of a restaurant, tell your
-          assistant what you thought by voice, answer a couple of side-by-side picks, and it will rank the spot using
-          jelly’s calibrated verbal scale—never naive “9/10” numbers—save your favourite dishes, and offer to post a
-          review.
+          Connect jelly to{' '}
+          <a
+            href={CLAUDE_DIRECTORY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-jade-700 underline decoration-jade-300 underline-offset-2 hover:decoration-jade-600 dark:text-jade-300 dark:decoration-jade-700"
+          >
+            Claude
+          </a>{' '}
+          (listed in the Claude Directory as <b>eatwithjelly</b>), Gemini, or ChatGPT to talk to your lists. Walk out
+          of a restaurant, tell your assistant what you thought by voice, answer a couple of side-by-side picks, and it
+          will rank the spot using jelly’s calibrated verbal scale—never naive “9/10” numbers—save your favourite
+          dishes, and offer to post a review.
         </p>
         <AboutAiSetupCard />
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -571,7 +590,8 @@ export const AboutPage: React.FC = () => (
           <p>
             jelly hosts a stateless remote <b>Model Context Protocol (MCP)</b> server at{' '}
             <code className="font-mono text-xs">{MCP_SERVER_URL}</code> protected by <b>OAuth 2.1</b> (PKCE S256,
-            Dynamic Client Registration, and Client ID Metadata Documents). It also works with Cursor and any other
+            Dynamic Client Registration, and Client ID Metadata Documents). It’s listed in the Claude Connectors
+            Directory as <b>eatwithjelly</b>, and also works with Gemini, ChatGPT, Cursor, and any other
             MCP-compatible client. During ranking, the server never exposes raw numeric label-to-score boundaries—only
             jelly’s 20 verbal vibe bands—so assistants calibrate against real sentiment rather than human 1–10 numbers.
           </p>

@@ -5,6 +5,7 @@ import type { AiNoteVisibility } from '../types';
 import {
   AI_CLIENT_GUIDES,
   AI_TRY_PROMPTS,
+  CLAUDE_DIRECTORY_URL,
   MCP_SERVER_URL,
   buildCursorInstallHref,
   type AiClientId,
@@ -51,7 +52,7 @@ export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({
   const [clients, setClients] = useState<ConnectedAppGrant[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedApp, setSelectedApp] = useState<AiClientId>('gemini');
+  const [selectedApp, setSelectedApp] = useState<AiClientId>('claude');
   const [setupExpanded, setSetupExpanded] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedPromptIdx, setCopiedPromptIdx] = useState<number | null>(null);
@@ -349,6 +350,17 @@ export const ConnectedAppsModal: React.FC<ConnectedAppsModalProps> = ({
                         </li>
                       ))}
                     </ol>
+                    {selectedApp === 'claude' && (
+                      <a
+                        href={CLAUDE_DIRECTORY_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <span>Open in Claude Directory</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
                     {selectedApp === 'cursor' && (
                       <a
                         href={buildCursorInstallHref(serverUrl)}
