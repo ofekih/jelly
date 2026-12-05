@@ -32,3 +32,7 @@ export const WRITE_DESTRUCTIVE_ANNOTATIONS = {
   idempotentHint: false,
   openWorldHint: false,
 } as const;
+
+export function withAnnotationTitle<T extends Record<string, boolean>>(base: T, title: string): T & { title: string } {
+  return { ...base, title };
+}

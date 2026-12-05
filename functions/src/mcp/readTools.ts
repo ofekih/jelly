@@ -17,7 +17,7 @@ import { priceParts } from '../../../src/lib/itemPrices';
 import { buildForYouSpots } from '../../../src/lib/predictions';
 import { fitsGameNight } from '../../../src/lib/spotFilters';
 import { isSameSpot } from '../../../src/lib/tasteModel';
-import { READ_EXTERNAL_ANNOTATIONS, READ_ONLY_ANNOTATIONS } from './annotations';
+import { READ_EXTERNAL_ANNOTATIONS, READ_ONLY_ANNOTATIONS, withAnnotationTitle } from './annotations';
 import {
   clampLimit,
   filterTextAndTags,
@@ -54,7 +54,7 @@ export function registerReadTools(server: McpServer, backend: JellyMcpBackend, c
           .optional()
           .describe('Optional group filter (eat, explore, travel, watch, read, play). Omit for all groups.'),
       },
-      annotations: READ_ONLY_ANNOTATIONS,
+      annotations: withAnnotationTitle(READ_ONLY_ANNOTATIONS, 'Get jelly overview'),
     },
     async ({ group }) => {
       try {
@@ -156,7 +156,7 @@ export function registerReadTools(server: McpServer, backend: JellyMcpBackend, c
         limit: z.number().int().min(1).max(100).optional().describe('Max items to return (default 25, max 100).'),
         offset: z.number().int().min(0).optional().describe('Pagination offset (default 0).'),
       },
-      annotations: READ_ONLY_ANNOTATIONS,
+      annotations: withAnnotationTitle(READ_ONLY_ANNOTATIONS, 'List ranked spots'),
     },
     async (args) => {
       try {
@@ -229,7 +229,7 @@ export function registerReadTools(server: McpServer, backend: JellyMcpBackend, c
         limit: z.number().int().min(1).max(100).optional().describe('Max items to return (default 25, max 100).'),
         offset: z.number().int().min(0).optional().describe('Pagination offset (default 0).'),
       },
-      annotations: READ_ONLY_ANNOTATIONS,
+      annotations: withAnnotationTitle(READ_ONLY_ANNOTATIONS, 'List want-to-try bookmarks'),
     },
     async (args) => {
       try {
@@ -301,7 +301,7 @@ export function registerReadTools(server: McpServer, backend: JellyMcpBackend, c
         category: z.string().optional().describe('Category slug or label to disambiguate.'),
         city: z.string().optional().describe('Optional city to disambiguate places with the same name.'),
       },
-      annotations: READ_ONLY_ANNOTATIONS,
+      annotations: withAnnotationTitle(READ_ONLY_ANNOTATIONS, 'Get spot details'),
     },
     async (args) => {
       try {
@@ -412,7 +412,7 @@ export function registerReadTools(server: McpServer, backend: JellyMcpBackend, c
         include_bookmarks: z.boolean().optional().describe('Also include predicted bookmarks in the results (default true).'),
         limit: z.number().int().min(1).max(50).optional().describe('Max recommendations to return (default 15, max 50).'),
       },
-      annotations: READ_ONLY_ANNOTATIONS,
+      annotations: withAnnotationTitle(READ_ONLY_ANNOTATIONS, 'Get personalized recommendations'),
     },
     async (args) => {
       try {
@@ -471,13 +471,13 @@ export function registerReadTools(server: McpServer, backend: JellyMcpBackend, c
     {
       title: 'Get verbal vibe scale for a category',
       description:
-        'Get jelly’s 20 ordered verbal vibe descriptions (tailored to the category), interview leading questions, note-saving defaults, and qualitative examples from the user’s own list before calling `start_ranking`.',
+        'Get jelly’s 20 ordered verbal vibe descriptions for a category, conversation prompts, note-saving defaults, and qualitative anchor spots from the user’s list.',
       inputSchema: {
         category: z
           .string()
           .describe('Category slug or label (e.g. "restaurants", "stays", "movies", "board_games").'),
       },
-      annotations: READ_ONLY_ANNOTATIONS,
+      annotations: withAnnotationTitle(READ_ONLY_ANNOTATIONS, 'Get verbal vibe scale for a category'),
     },
     async ({ category: rawCat }) => {
       try {
@@ -511,7 +511,7 @@ export function registerReadTools(server: McpServer, backend: JellyMcpBackend, c
         lat: z.number().min(-90).max(90).optional().describe('Optional user latitude for location-biased place search and distance calculation.'),
         lng: z.number().min(-180).max(180).optional().describe('Optional user longitude for location-biased place search and distance calculation.'),
       },
-      annotations: READ_EXTERNAL_ANNOTATIONS,
+      annotations: withAnnotationTitle(READ_EXTERNAL_ANNOTATIONS, 'Search external catalogs and nearby places'),
     },
     async ({ query, category: rawCat, group: rawGroup, city, lat, lng }) => {
       try {

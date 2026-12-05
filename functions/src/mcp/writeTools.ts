@@ -35,6 +35,7 @@ import {
   WRITE_DESTRUCTIVE_ANNOTATIONS,
   WRITE_IDEMPOTENT_ANNOTATIONS,
   WRITE_NON_IDEMPOTENT_ANNOTATIONS,
+  withAnnotationTitle,
 } from './annotations';
 import {
   buildPlacementSummary,
@@ -90,9 +91,7 @@ function buildPostRankingGuidance(
 const vibeInputSchema = {
   vibe: z
     .string()
-    .describe(
-      'Qualitative vibe ID from `get_vibe_scale` (call `get_vibe_scale` first for valid IDs, leading questions, note-saving defaults, and user anchors). NEVER read vibe labels aloud as multiple choice and NEVER ask for or pass a 1–10 number.'
-    ),
+    .describe('Qualitative verbal vibe identifier for the category (not a numeric score).'),
   vibe_lean: z
     .enum(['lower', 'middle', 'upper'])
     .optional()
@@ -102,10 +101,10 @@ const vibeInputSchema = {
 };
 
 const placeMetaInputSchema = {
-  lat: z.number().min(-90).max(90).optional().describe('Optional latitude from `search_catalog`.'),
-  lng: z.number().min(-180).max(180).optional().describe('Optional longitude from `search_catalog`.'),
-  google_maps_uri: z.string().max(1000).optional().describe('Optional Google Maps link from `search_catalog`.'),
-  primary_type_display: z.string().max(200).optional().describe('Optional display type (e.g. "Ramen restaurant") from `search_catalog`.'),
+  lat: z.number().min(-90).max(90).optional().describe('Optional latitude coordinate.'),
+  lng: z.number().min(-180).max(180).optional().describe('Optional longitude coordinate.'),
+  google_maps_uri: z.string().max(1000).optional().describe('Optional Google Maps URL.'),
+  primary_type_display: z.string().max(200).optional().describe('Optional venue display type (e.g. "Ramen restaurant").'),
   price_range: z
     .object({
       currency: z.string().regex(/^[A-Z]{3}$/),
@@ -113,7 +112,7 @@ const placeMetaInputSchema = {
       end: z.number().min(0).optional(),
     })
     .optional()
-    .describe('Optional per-person spend range from `search_catalog`.'),
+    .describe('Optional per-person spend range.'),
 };
 
 const mediaInputSchema = z
@@ -127,7 +126,7 @@ const mediaInputSchema = z
     weight: z.number().min(1).max(5).optional().describe('Board games: complexity 1.0–5.0.'),
   })
   .optional()
-  .describe('Optional media metadata (from search_catalog for Watch/Read/Play items).');
+  .describe('Optional media metadata for Watch, Read, or Play titles.');
 
 function normalizeStringList(values?: string[]): string[] | undefined {
   if (!values) return undefined;
@@ -267,11 +266,11 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
     {
       title: 'Save or update a bookmark',
       description:
-        'Add a spot or title to your Want to Try / Want to Go / Want to Watch / Want to Read / Want to Play list (or update an existing bookmark in that category). For movies, TV, books, and games, call `search_catalog` first to pass the canonical `place_id` and `media`.',
+        'Add a spot or title to your Want to Try, Want to Go, Want to Watch, Want to Read, or Want to Play list, or update an existing bookmark in that category.',
       inputSchema: {
         category: z.string().describe('Category slug or label (e.g. "restaurants", "movies", "board_games").'),
         name: z.string().min(1).max(200).describe('Spot or title name.'),
-        place_id: z.string().max(300).optional().describe('Canonical placeId from `search_catalog` when available.'),
+        place_id: z.string().max(300).optional().describe('Canonical place or title ID when available.'),
         tags: z.array(z.string().max(60)).max(50).optional().describe('Cuisine, genre, vibe, or game type tags.'),
         notes: z.string().max(5000).optional().describe('Public/shared bookmark notes (why you want to try it).'),
         private_notes: z.string().max(5000).optional().describe('Private notes (only visible to you).'),
@@ -283,7 +282,7 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
         recommended_by: z.string().max(120).optional().describe('Who recommended this spot (e.g. "Sarah (9.1)").'),
         media: mediaInputSchema,
       },
-      annotations: WRITE_IDEMPOTENT_ANNOTATIONS,
+      annotations: withAnnotationTitle(WRITE_IDEMPOTENT_ANNOTATIONS, 'Save or update a bookmark'),
     },
     async (args) => {
       try {
@@ -371,7 +370,7 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
         category: z.string().optional().describe('Category slug or label to disambiguate.'),
         city: z.string().optional().describe('Optional city to disambiguate.'),
       },
-      annotations: WRITE_DESTRUCTIVE_ANNOTATIONS,
+      annotations: withAnnotationTitle(WRITE_DESTRUCTIVE_ANNOTATIONS, 'Remove a bookmark'),
     },
     async (args) => {
       try {
@@ -421,7 +420,7 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
           .optional()
           .describe('Save user preference for where AI chat notes default ("private" = only you, "friends" = list notes). Can be passed alone or alongside spot updates.'),
       },
-      annotations: WRITE_IDEMPOTENT_ANNOTATIONS,
+      annotations: withAnnotationTitle(WRITE_IDEMPOTENT_ANNOTATIONS, 'Update spot notes or chat note visibility'),
     },
     async (args) => {
       try {
@@ -545,7 +544,7 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
         city: z.string().optional().describe('Optional city to disambiguate.'),
         text: z.string().min(1).max(2000).describe('Review text (1–2000 characters).'),
       },
-      annotations: WRITE_IDEMPOTENT_ANNOTATIONS,
+      annotations: withAnnotationTitle(WRITE_IDEMPOTENT_ANNOTATIONS, 'Post or edit a public review'),
     },
     async (args) => {
       try {
@@ -591,7 +590,7 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
         category: z.string().optional().describe('Category slug or label to disambiguate.'),
         city: z.string().optional().describe('Optional city to disambiguate.'),
       },
-      annotations: WRITE_DESTRUCTIVE_ANNOTATIONS,
+      annotations: withAnnotationTitle(WRITE_DESTRUCTIVE_ANNOTATIONS, 'Delete a public review'),
     },
     async (args) => {
       try {
@@ -622,20 +621,20 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
     {
       title: 'Start interactive Side-by-Side ranking',
       description:
-        'Start ranking a new spot (or re-ranking an existing one) in a category using jelly’s interactive Side-by-Side comparison flow. ALWAYS call `search_catalog` (to get canonical `place_id` + metadata) AND `get_vibe_scale` first, and ask 1–2 short leading questions so you can pass an accurate qualitative `vibe` (+ optional `vibe_lean`) and automatically distill what the user shared into `noteSaving.targetField` (`private_notes` or `notes`, plus `favorite_dishes`). Never pass a numeric score; every ranking on a non-empty list goes through Side-by-Side.',
+        'Start an interactive Side-by-Side ranking session for a new or existing spot in a category using a qualitative verbal vibe. Returns the first comparison opponent, or final placement if the category list is empty.',
       inputSchema: {
         category: z.string().describe('Category slug or label (e.g. "restaurants", "movies", "board_games").'),
         name: z.string().min(1).max(200).describe('Spot or title name.'),
         ...vibeInputSchema,
-        place_id: z.string().max(300).optional().describe('Canonical placeId from `search_catalog` when available.'),
+        place_id: z.string().max(300).optional().describe('Canonical place or title ID when available.'),
         tags: z.array(z.string().max(60)).max(50).optional().describe('Cuisine, genre, vibe, or game type tags.'),
-        notes: z.string().max(5000).optional().describe('List notes visible to friends (auto-fill when `noteSaving.targetField` is "notes").'),
-        favorite_dishes: z.string().max(2000).optional().describe('Favorite dishes or highlights mentioned by the user.'),
-        private_notes: z.string().max(5000).optional().describe('Private notes only the user sees (auto-fill when `noteSaving.targetField` is "private_notes").'),
+        notes: z.string().max(5000).optional().describe('Optional list notes visible to friends.'),
+        favorite_dishes: z.string().max(2000).optional().describe('Optional favorite dishes or highlights.'),
+        private_notes: z.string().max(5000).optional().describe('Optional private notes visible only to the user.'),
         set_default_note_visibility: z
           .enum(['private', 'friends'])
           .optional()
-          .describe('Optionally persist the user’s default chat note visibility preference if they already stated it.'),
+          .describe('Optional preference for default visibility of assistant-saved notes ("private" or "friends").'),
         city: z.string().max(200).optional().describe('Optional city.'),
         neighborhood: z.string().max(200).optional().describe('Optional neighborhood.'),
         formatted_address: z.string().max(500).optional().describe('Optional address or subtitle.'),
@@ -644,7 +643,7 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
         media: mediaInputSchema,
         remove_bookmark: z.boolean().optional().describe('Remove matching bookmark once placed (default true).'),
       },
-      annotations: WRITE_NON_IDEMPOTENT_ANNOTATIONS,
+      annotations: withAnnotationTitle(WRITE_NON_IDEMPOTENT_ANNOTATIONS, 'Start interactive Side-by-Side ranking'),
     },
     async (args) => {
       try {
@@ -807,14 +806,14 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
     {
       title: 'Answer Side-by-Side comparison',
       description:
-        'Submit a Side-by-Side comparison choice ("new_wins", "opponent_wins", "tie", "skip", or "undo") for an active `start_ranking` session. Map "maybe / about the same / too close to call" to "tie", and "not sure / don\'t remember" to "skip". Returns either the next opponent (without its score) or the final placed spot with neighbors.',
+        'Submit a Side-by-Side comparison choice ("new_wins", "opponent_wins", "tie", "skip", or "undo") for an active ranking session. Returns either the next opponent or the final placed spot with neighbors.',
       inputSchema: {
-        session_id: z.string().min(1).describe('The sessionId returned by `start_ranking`.'),
+        session_id: z.string().min(1).describe('Active ranking session ID.'),
         outcome: z
           .enum(['new_wins', 'opponent_wins', 'tie', 'skip', 'undo'])
           .describe('Comparison outcome: "new_wins", "opponent_wins", "tie", "skip", or "undo".'),
       },
-      annotations: WRITE_NON_IDEMPOTENT_ANNOTATIONS,
+      annotations: withAnnotationTitle(WRITE_NON_IDEMPOTENT_ANNOTATIONS, 'Answer Side-by-Side comparison'),
     },
     async ({ session_id, outcome }) => {
       try {
@@ -938,7 +937,7 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
         above_spot: z.string().optional().describe('Name or ID of an existing spot in the same list to place immediately above.'),
         below_spot: z.string().optional().describe('Name or ID of an existing spot in the same list to place immediately below.'),
       },
-      annotations: WRITE_IDEMPOTENT_ANNOTATIONS,
+      annotations: withAnnotationTitle(WRITE_IDEMPOTENT_ANNOTATIONS, 'Reorder a ranked spot'),
     },
     async (args) => {
       try {
@@ -1027,7 +1026,7 @@ export function registerWriteTools(server: McpServer, backend: JellyMcpBackend, 
         city: z.string().optional().describe('Optional city to disambiguate.'),
         dry_run: z.boolean().optional().describe('If true, previews the deletion and rank/score changes without mutating.'),
       },
-      annotations: WRITE_DESTRUCTIVE_ANNOTATIONS,
+      annotations: withAnnotationTitle(WRITE_DESTRUCTIVE_ANNOTATIONS, 'Delete a ranked spot'),
     },
     async (args) => {
       try {

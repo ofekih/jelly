@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CATEGORY_LABEL, GROUP_CATEGORIES } from '../../../src/types';
 import { computeGroupBlend, getFriendMatchesForSpot } from '../../../src/lib/friendsService';
 import { fitsGameNight } from '../../../src/lib/spotFilters';
-import { READ_ONLY_ANNOTATIONS } from './annotations';
+import { READ_ONLY_ANNOTATIONS, withAnnotationTitle } from './annotations';
 import {
   clampLimit,
   filterTextAndTags,
@@ -25,7 +25,7 @@ export function registerSocialTools(server: McpServer, backend: JellyMcpBackend,
       description:
         'List the friends you follow on jelly along with their handles, total ranked count, and pairwise taste similarity %.',
       inputSchema: {},
-      annotations: READ_ONLY_ANNOTATIONS,
+      annotations: withAnnotationTitle(READ_ONLY_ANNOTATIONS, 'List followed friends'),
     },
     async () => {
       try {
@@ -50,7 +50,7 @@ export function registerSocialTools(server: McpServer, backend: JellyMcpBackend,
       description:
         'Inspect a followed friend’s public rankings and bookmarks, filtered by category, group, city, tag, query, or minimum score.',
       inputSchema: {
-        friend: z.string().min(1).describe('Friend’s name, @handle, or UID (see `list_friends`).'),
+        friend: z.string().min(1).describe('Friend’s name, @handle, or UID.'),
         category: z.string().optional().describe('Optional category filter (e.g. "restaurants", "movies").'),
         group: z.string().optional().describe('Optional group filter (eat, explore, travel, watch, read, play).'),
         city: z.string().optional().describe('Optional city filter.'),
@@ -60,7 +60,7 @@ export function registerSocialTools(server: McpServer, backend: JellyMcpBackend,
         include_bookmarks: z.boolean().optional().describe('Also return their Want to Try bookmarks (default true).'),
         limit: z.number().int().min(1).max(100).optional().describe('Max ranked spots to return (default 25, max 100).'),
       },
-      annotations: READ_ONLY_ANNOTATIONS,
+      annotations: withAnnotationTitle(READ_ONLY_ANNOTATIONS, 'Get a friend’s list'),
     },
     async (args) => {
       try {
@@ -118,7 +118,7 @@ export function registerSocialTools(server: McpServer, backend: JellyMcpBackend,
         max_minutes: z.number().int().min(5).max(600).optional().describe('Board games only: max playtime in minutes.'),
         limit: z.number().int().min(1).max(50).optional().describe('Max spots per bucket (default 10, max 50).'),
       },
-      annotations: READ_ONLY_ANNOTATIONS,
+      annotations: withAnnotationTitle(READ_ONLY_ANNOTATIONS, 'Blend lists with friends'),
     },
     async (args) => {
       try {
@@ -180,7 +180,7 @@ export function registerSocialTools(server: McpServer, backend: JellyMcpBackend,
         category: z.string().optional().describe('Category slug or label (required when passing place_id without spot_id).'),
         city: z.string().optional().describe('Optional city to disambiguate spot name.'),
       },
-      annotations: READ_ONLY_ANNOTATIONS,
+      annotations: withAnnotationTitle(READ_ONLY_ANNOTATIONS, 'List public reviews for a spot'),
     },
     async (args) => {
       try {

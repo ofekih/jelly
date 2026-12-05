@@ -463,8 +463,22 @@ describe('jelly MCP server tools & prompts', () => {
     const allTools = await readWrite.client.listTools();
     expect(allTools.tools).toHaveLength(20);
     expect(allTools.tools.some((t) => t.name === 'rank_spot_direct')).toBe(false);
+    const allToolNames = allTools.tools.map((t) => t.name);
     for (const tool of allTools.tools) {
       expect(tool.annotations).toBeDefined();
+      expect(tool.annotations?.title).toBe(tool.title);
+      expect(tool.description ?? '').not.toMatch(/\b(ALWAYS|NEVER)\b/);
+      for (const otherName of allToolNames) {
+        expect(tool.description ?? '').not.toContain(otherName);
+      }
+      const props = ((tool.inputSchema as any)?.properties ?? {}) as Record<string, { description?: string }>;
+      for (const prop of Object.values(props)) {
+        const desc = prop?.description ?? '';
+        expect(desc).not.toMatch(/\b(ALWAYS|NEVER)\b/);
+        for (const otherName of allToolNames) {
+          expect(desc).not.toContain(otherName);
+        }
+      }
     }
   });
 
@@ -591,7 +605,7 @@ describe('jelly MCP server tools & prompts', () => {
     const startTool = toolsList.tools.find((t) => t.name === 'start_ranking');
     const vibeDesc = (startTool?.inputSchema as any)?.properties?.vibe?.description ?? '';
     expect(vibeDesc).not.toContain('really_liked_it');
-    expect(vibeDesc).toContain('get_vibe_scale');
+    expect(vibeDesc).toContain('verbal vibe identifier');
 
     // Save bookmark & idempotent update
     const bm1 = parseToolJson(
